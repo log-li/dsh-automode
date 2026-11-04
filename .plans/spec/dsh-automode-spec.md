@@ -305,6 +305,11 @@ src/
 2c. **删除守护的剩余命中盲区（v0.18.0 记录，优先级 P3）**
    - 未纳入：语言层的删除 API（`python3 -c "shutil.rmtree(...)"`、Node `fs.rmSync`、`ruby -e File.delete` 这类**不出现在字符串位置**的调用）、`truncate -s 0 <file>`、重定向覆盖写（`> file`）、`mv <target> /dev/null`、`docker exec … rm`。解释器 `-c`/`-e` 载荷里**字面出现**的删除命令（`perl -e "unlink q(f)"`）已能命中；API 调用仍需语义分析，字符串匹配会大量误报。
    - 判据（防过度宣称）：对外只说「`rm` 类删除在闸门层被确定性拦下」，不说「一切不可逆删除都被拦」。
+2d. **`$defaults` 只对 `rules.*` 生效；profile 写 `allow: ['$defaults', …]` 会把内置 allow 频带整体打掉（2026-11-04 活体发现，优先级 P1）**
+   - **机制**：`expandDefaults` 只在 `rules.deny / rules.allow / rules.environment` 三处被调用（`pre-execute.ts` / `index.ts`）；顶层 `allow` / `deny` 数组被原样编译（`pre-execute.ts:157` 的 `config.allow.map(compileGlob)`）。于是 profile 写 `allow: ['$defaults', …lark-cli 条目]` 时，内置 `trash *` / `ls*` / `git status` 等**全部消失**，只剩自定义条目加一条永远匹配不到的字面 `$defaults` glob。
+   - **证据**：审计 `decisions.jsonl` 里 `matched allow glob` 最后一次出现是 2026-10-29；2026-11-03 两个 profile 的 `allow` 改成 `[$defaults, …lark-cli…]` 之后**再无一条**。2026-11-04 单条 `trash <file>`（非复合命令）落到分类器——`pre-execute-allow` 的 detail 是分类器给出的理由，而不是 `matched allow glob /^trash .*$/`；离线对同一命令跑 `matchAllow(compileGlob('trash *'))` 是命中的，说明丢的是配置侧那条 glob，不是匹配逻辑。
+   - **影响**：不是安全漏洞（分类器仍兜底，方向偏严），但零 LLM 快路径失效：灰区动作每次多一次模型调用、延迟上升；且 README 只承诺 `rules.*` 支持 `$defaults`，而 profile 配置注释按「顶层也支持」写的，属文档与实现的静默分歧。
+   - **修法二选一（先定 spec 再改码）**：① 加载期对顶层 `allow` / `deny` 同样展开 `$defaults`，README 与配置注释同步；② 明确只支持 `rules.*`，把顶层出现 `$defaults` 改为加载期报错，不允许静默失效。
 
 ### B. `icon` 补丁（`patches/`，不影响审批行为）
 
