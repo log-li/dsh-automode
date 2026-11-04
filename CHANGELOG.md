@@ -7,6 +7,9 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 ### Changed
 - (track upcoming changes here; moved into a dated version section at release time — Keep a Changelog)
 
+### Fixed
+- **`$defaults` now works in the top-level `deny` and `allow` arrays, not just in `rules.*`.** A profile that wrote `allow: ["$defaults", …]` got one literal `$defaults` entry instead of the built-in list: it compiled into a glob that can never match, so every built-in zero-LLM approval (`trash`, `ls`, `git status`, …) silently fell through to the classifier. The bands are now expanded before they are compiled, so a profile can extend the built-in lists while keeping them. Custom `allow` entries that were inert in such a profile take effect again too, so review that list before upgrading: a previously broken profile regains its own zero-LLM approvals.
+
 ### Thanks
 - @kuhaku9527 for the report and root-cause analysis behind 0.18.0's deletion guard ([issue #4](https://github.com/log-li/dsh-automode/issues/4)).
 
@@ -160,6 +163,9 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 ## [Unreleased]
 
 （发布前在此跟踪变更；发布时移入带日期的版本段——Keep a Changelog）
+
+### 修复
+- **`$defaults` 现在对顶层 `deny` / `allow` 数组生效，不再只对 `rules.*` 生效。** 此前 profile 写 `allow: ["$defaults", …]` 只会得到一条字面 `$defaults`，编译成永远匹配不到的 glob，导致所有内置的零 LLM 放行（`trash`、`ls`、`git status` 等）静默落到分类器。现在频带在编译前展开，profile 可以在保留内置列表的前提下追加自己的条目。此前因数组失效而不生效的自定义 `allow` 条目也会一起恢复生效，升级前请复核该列表：坏掉的配置会重新拿回自己的零 LLM 放行。
 
 ### 致谢
 - @kuhaku9527：0.18.0 删除守卫所依据的报告与根因分析（[issue #4](https://github.com/log-li/dsh-automode/issues/4)）。

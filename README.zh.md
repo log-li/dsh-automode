@@ -132,7 +132,7 @@ pre-execute 门拦截**所有**工具调用（包括工作区沙箱内、本来�
 - **`rules.allow`** — 软放行例外。分类器把它们视为常驻放行，会覆盖匹配的软拒绝规则。
 - **`rules.environment`** — 上下文事实（受信仓库、基础设施、云存储桶）。分类器据此判断某动作是否在用户环境内。
 
-所有 `rules.*` 数组都支持 **`$defaults`**：用 `["$defaults", "my custom rule"]` 保留内置规则并添加你自己的；省略 `$defaults` 则整个用你的替换内置列表。
+频带数组（`deny`、`allow`）与散文规则数组（`rules.deny`、`rules.allow`、`rules.environment`）都支持 **`$defaults`**：用 `["$defaults", "my custom rule"]` 保留内置规则并添加你自己的；省略 `$defaults` 则整个用你的替换内置列表。未展开的字面 `$defaults` 会编译成匹配不到任何东西的模式，所以插件在使用前会把上述五个数组都展开：`deny` / `allow` 在展开后编译，`rules.*` 作为散文交给分类器。展开也会让此前因数组失效而不生效的自定义条目一起恢复。注意：不带 `$defaults` 覆盖 `deny`（含写成 `deny: []`）会移除全部内置硬拒绝，其中包括「下载并执行」这条。
 
 ## 配置
 
@@ -142,8 +142,8 @@ pre-execute 门拦截**所有**工具调用（包括工作区沙箱内、本来�
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
-| `deny` | 内置列表 | 正则模式，硬拒绝。首个匹配生效。 |
-| `allow` | 内置列表 | 前缀 glob，不调用 LLM 放行。 |
+| `deny` | 内置列表 | 正则模式，硬拒绝。首个匹配生效。支持 `$defaults`。 |
+| `allow` | 内置列表 | 前缀 glob，不调用 LLM 放行。支持 `$defaults`。 |
 | `readOnlyTools` | read, glob, grep, list, search | 默认放行的工具（除非命中 deny）。 |
 | `allowPaths` | `[]` | 全信任的外部目录：目标落在其中的文件操作与 bash 写命令跳过分类器；v0.10.0 起提权调用也自动放行（`approval-bridge`）。见 [信任额外目录](#信任额外目录allowpaths)。 |
 | `allowInsideWorkingDirectory` | `true` | 工作区内文件操作不经分类器。 |

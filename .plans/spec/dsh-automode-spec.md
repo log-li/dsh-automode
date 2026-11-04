@@ -666,9 +666,24 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 - **触发**：2026-11-04 活体排查（用户追问「测试临时文件为什么不让删除」）时发现：单条 `trash <file>` 本应命中内置 allow 频带 `trash *`，实际走了分类器。审计 `decisions.jsonl` 里 `matched allow glob` 最后一次出现是 2026-10-29；2026-11-03 两个 profile 把 `allow` 改成 `['$defaults', …lark-cli…]` 之后一条都没有。
 - **根因**：`expandDefaults` 只在 `rules.deny / rules.allow / rules.environment` 三处被调用；顶层 `allow` / `deny` 被原样 `compileGlob` / `compileRegex`。字面 `$defaults` 编译成 `^\$defaults$`（allow）与一条永远匹配不到的正则（deny），内置列表整批消失。README 只承诺 `rules.*` 支持 `$defaults`，而 profile 注释按「顶层也支持」写——文档与实现的静默分歧。
 - **决策（用户 2026-11-04 拍板，选方案 ①）**：顶层 `allow` / `deny` 同样展开 `$defaults`；数组里省略该 token 时仍按用户原样使用（不偷偷补内置）。
-- **改动**：`pre-execute.ts` / `index.ts` 的编译点改为 `expandDefaults(config.deny, 'deny')` 与 `expandDefaults(config.allow, 'allow')`；README 中英的 `$defaults` 段落与参数表同步；smoke 增红绿断言（`['$defaults','x *']` 必须含 `trash *` 且 `compileGlob('trash *')` 匹配 `trash <path>`；源码结构断言两个编译点都走 `expandDefaults`）。
+- **改动**：
+  - `pre-execute.ts` / `index.ts` 的编译点改为 `expandDefaults(config.deny, 'deny')` 与 `expandDefaults(config.allow, 'allow')`。
+  - `expandDefaults`（`config.ts`）的 token 匹配改为忽略首尾空白（`" $defaults "` 也展开）——同属「静默失效」这一类，近失手不该悄悄变成一条永远不匹配的模式。
+  - `scripts/e2e-defaults-bands.mjs`（新增，可复跑）：假宿主驱动编译产物 `lib/`、`HOME` 重定向到临时目录，断言闸门层真的命中内置 allow / deny 频带并落审计。
+  - smoke 增断言：展开保留内置与自定义条目、散文作用域仍过滤 subject-only 内置模式（提到敏感名字不硬拒）、空白 token 仍展开、`classifyBand` 层「未展开 → classify / 展开 → allow」的对照、两个编译点「必须展开 + 不得回退到原样编译」的结构守卫。
+  - README 中英的 `$defaults` 段落与参数表同步（含「不带 `$defaults` 覆盖 `deny` 会移除全部内置硬拒绝」的提醒）。
+
+- **独立 review（2026-11-04）与处置**：跨家族路由不可用（三次派发分别指向两个外部 provider，全部在会话内失败、无收尾消息）；改用**独立上下文**的同家族 reviewer，findings 从会话日志回收后逐条复核：
+  - 【中等·采纳】profile 里原本一律失效的**自定义** `allow` 条目会随之内置条目一起恢复生效——已在 CHANGELOG 与 README 写明（提醒升级前复核该列表）。
+  - 【轻微·采纳】README 原句「展开上述每一个数组后编译频带」对 `rules.*` 不成立 → 改为「`deny`/`allow` 展开后编译，`rules.*` 作为散文交给分类器」。
+  - 【轻微·采纳】测试缺口：补「自定义 deny 与 `$defaults` 混用仍生效」「散文作用域仍过滤 subject-only 模式」「结构守卫断言不存在原样编译」。
+  - 【轻微·采纳】token 近失手（多余空白）静默 no-op → 改为忽略首尾空白。
+  - 【轻微·不修改】重复条目只影响审计 detail 里被点名的模式，两个频带都是 match-any，顺序不改变判定。
 - **边界**：只修「配置写了不生效」，不改频带判定顺序（deny 先于 allow、删除守卫先于 allow 均不变）。
-- **验证**：（待填：隔离实例 E2E + 活体审计读回）
+- **验证（2026-11-04）**：
+  - `npm test`：145 条 smoke（含本轮扩展的断言）+ 31 条补丁自测全绿；`node scripts/e2e-defaults-bands.mjs` 绿；`lib/` 已重建，`lib/types/config.d.ts` 的工具链漂移**不入本次提交**（见已知问题 A）。
+  - **隔离实例 E2E（`scripts/e2e-defaults-bands.mjs`，真打代码 + 真审计产物）**：`HOME` 指向临时目录、直接驱动编译产物 `lib/`，配置取与活体同形的 `allow: ['$defaults', 'probe-cmd *']` 与 `deny: ['$defaults']`；探针走闸门注册的 `tools/pre-execute`，会话预设 `auto-mode`。**绿**：`ls /tmp` → 审计 `pre-execute-allow: matched allow glob /^ls.*$/`；删容器类命令（`docker … system prune`）→ `pre-execute-deny: matched deny pattern /docker\s+(volume\s+rm|system\s+prune|container\s+prune)/`。**红对照**：同一探针换 `git archive HEAD lib` 的旧产物 → 两条审计都不出现（`ls` 落到分类器并因 `no classifier route` 被拒，删容器类命令不再被硬拒），证明修复前内置列表确实整批消失，不是匹配逻辑的问题。
+  - **边界（如实标注）**：本机从沙箱 shell 起 `dsh headless` 取不到钥匙串凭据，跑不了「真模型回合」；上面这层是「真实插件代码 + 真实审计落盘 + 隔离 HOME」，不是真机真模型的端到端。真机侧旁证：修复前活体审计里 `matched allow glob` 自 2026-10-29 起完全消失，与红对照方向一致。
 
 ### v0.18.0（2026-11-04）：删除守卫接进闸门 + 子会话按祖先继承（issue #4）
 

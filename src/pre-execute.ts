@@ -152,9 +152,13 @@ export function registerPreExecute(
   logger: { info: (msg: string) => void; warn: (msg: string) => void },
   bridge: AllowPathBridge,
 ): void {
-  // Pre-compile regex patterns for performance
-  const denyPatterns = config.deny.map(compileRegex);
-  const allowGlobs = config.allow.map(compileGlob);
+  // Pre-compile regex patterns for performance. `$defaults` is expanded for the
+  // deterministic bands too (2026-11-04): a profile that writes
+  // `allow: ['$defaults', …]` gets the built-in globs back instead of a literal
+  // `$defaults` that compiles to `^\$defaults$` and never matches — that silent
+  // no-op disabled the whole zero-LLM allow band.
+  const denyPatterns = expandDefaults(config.deny, 'deny').map(compileRegex);
+  const allowGlobs = expandDefaults(config.allow, 'allow').map(compileGlob);
 
   // Sessions whose inheritance from an auto-mode ancestor has already been
   // recorded. One audit line per session, not one per tool call.

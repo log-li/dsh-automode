@@ -132,7 +132,7 @@ The rule system has two layers:
 - **`rules.allow`** — soft-allow exceptions. The classifier reads these as standing approvals that override matching soft-deny rules.
 - **`rules.environment`** — context facts (trusted repos, infrastructure, cloud buckets). The classifier uses these to judge whether an action is within the user's environment.
 
-All `rules.*` arrays support **`$defaults`**: using `["$defaults", "my custom rule"]` keeps the built-in rules while adding yours. Omitting `$defaults` replaces the entire built-in list for that section.
+The band arrays (`deny`, `allow`) and the prose rule arrays (`rules.deny`, `rules.allow`, `rules.environment`) all support **`$defaults`**: using `["$defaults", "my custom rule"]` keeps the built-ins while adding yours. Omitting `$defaults` replaces the entire built-in list for that array. A literal `$defaults` that is never expanded would compile into a pattern that matches nothing, so the plugin expands all five before use: `deny` / `allow` are compiled after expansion, `rules.*` are passed to the classifier as prose. Expanding also brings back any custom entry that was inert while the array was broken. Note that overriding `deny` without `$defaults` (including `deny: []`) removes every built-in hard reject, the download-and-execute guard included.
 
 ## Configuration
 
@@ -142,8 +142,8 @@ Configuration goes in your profile's `cordis.patch.yml`. Everything has defaults
 
 | Option | Default | Description |
 |---|---|---|
-| `deny` | built-in list | Regex patterns that hard-reject. First match wins. |
-| `allow` | built-in list | Prefix-glob patterns that approve without LLM. |
+| `deny` | built-in list | Regex patterns that hard-reject. First match wins. Supports `$defaults`. |
+| `allow` | built-in list | Prefix-glob patterns that approve without LLM. Supports `$defaults`. |
 | `readOnlyTools` | read, glob, grep, list, search | Tools that default-allow (unless deny matched). |
 | `allowPaths` | `[]` | Curated full-trust external directories: file ops and bash write-commands inside skip the classifier, and (since v0.10.0) escalated calls are auto-granted (`approval-bridge`). See [Trusting extra directories](#trusting-extra-directories-allowpaths). |
 | `allowInsideWorkingDirectory` | `true` | Allow in-tree file ops without classifier. |

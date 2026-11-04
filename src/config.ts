@@ -141,6 +141,11 @@ type DefaultsKey = keyof typeof DEFAULTS_MAP;
  * Expand `$defaults` tokens in an array: replace each `"$defaults"` with
  * the built-in entries for that key. If no `$defaults` is present, the
  * array is returned as-is (user takes full ownership).
+ *
+ * The token match ignores surrounding whitespace (`" $defaults "` still
+ * expands): a near-miss would otherwise compile into a pattern that matches
+ * nothing and disappear silently — the exact failure class the 2026-11-04 fix
+ * removed (review finding: no silent no-ops).
  */
 export function expandDefaults(
   arr: readonly string[],
@@ -150,7 +155,7 @@ export function expandDefaults(
   const result: string[] = [];
   let hasDefaults = false;
   for (const item of arr) {
-    if (item === '$defaults') {
+    if (typeof item === 'string' && item.trim() === '$defaults') {
       result.push(...defaults);
       hasDefaults = true;
     } else {

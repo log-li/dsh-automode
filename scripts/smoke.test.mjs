@@ -16,8 +16,8 @@ import { AUTO_MODE_SOURCE, RETIRED_PLUGIN_KIND } from '../lib/sources.js';
 import { Breaker } from '../lib/breaker.js';
 import { VerdictCache, hashString } from '../lib/cache.js';
 import { AllowPathBridge } from '../lib/bridge.js';
-import { tokenizeShell, bashWriteDestinations, denyHaystackFor, isFileTool, collectPaths, classifyBand, compileRegex, compileGlob, proseSafeDenyPatterns, isProseCarrier, SUBJECT_ONLY_DENY_SOURCES, scanDenyBand, matchDeletion, looksMachineLeaving } from '../lib/bands.js';
-import { DEFAULT_DENY } from '../lib/config.js';
+import { tokenizeShell, bashWriteDestinations, denyHaystackFor, isFileTool, collectPaths, classifyBand, compileRegex, compileGlob, matchAllow, matchRule, proseSafeDenyPatterns, isProseCarrier, SUBJECT_ONLY_DENY_SOURCES, scanDenyBand, matchDeletion, looksMachineLeaving } from '../lib/bands.js';
+import { DEFAULT_DENY, expandDefaults } from '../lib/config.js';
 import { autoModeCoverage } from '../lib/permission-state.js';
 import { isInsideTrusted, BREAKER_TRIPPED_HINT } from '../lib/pre-execute.js';
 
@@ -1498,6 +1498,64 @@ test('the gate wires the deletion guard BEFORE the allow band (structural, src +
     assert.ok(guardAt > 0, `${rel} must run the deletion guard`);
     assert.ok(allowAt > guardAt, `${rel}: the deletion guard must run before the allow band`);
     assert.ok(/pre-execute-deny[\s\S]{0,400}deletion guard/.test(text), `${rel}: a deletion hit must be audited`);
+  }
+});
+
+console.log('deterministic bands: $defaults expansion (2026-11-04)');
+test('top-level allow/deny expand $defaults (behaviour + red control)', () => {
+  const allow = expandDefaults(['$defaults', '*lark-cli minutes +upload*'], 'allow');
+  assert.ok(allow.includes('trash *'), 'the built-in trash glob must survive a profile override');
+  const globs = allow.map(compileGlob);
+  assert.equal(matchAllow(globs, 'trash /tmp/probe.txt'), '^trash .*$', 'a bare trash command is zero-LLM approved');
+  assert.notEqual(matchAllow(globs, 'lark-cli minutes +upload /tmp/x'), null, 'custom entries keep working');
+  // Red control: the OLD behaviour — a literal `$defaults` compiled into a glob
+  // that can never match, silently disabling the whole allow band.
+  assert.equal(matchAllow([compileGlob('$defaults')], 'trash /tmp/probe.txt'), null, 'the literal $defaults glob matches nothing');
+  // deny band: expansion must yield the real built-ins, not a dead regex.
+  const deny = expandDefaults(['$defaults'], 'deny').map(compileRegex);
+  assert.notEqual(matchRule(deny, 'docker system prune -af'), null, 'a built-in hard-deny pattern must still fire after a $defaults override');
+  assert.equal(expandDefaults([], 'deny').length, 0, 'omitting $defaults still means full user ownership');
+  // A mixed array keeps the user's own pattern AND adds the built-ins: dropping
+  // either side would be a silent loss.
+  const mixed = expandDefaults(['my-custom-hard-reject', '$defaults'], 'deny');
+  assert.ok(mixed.includes('my-custom-hard-reject'), 'the custom deny pattern must survive expansion');
+  assert.ok(mixed.length > 1, 'the built-in deny patterns must be spliced in alongside it');
+  assert.notEqual(matchRule(mixed.map(compileRegex), 'my-custom-hard-reject now'), null, 'the custom pattern still fires');
+  // Prose scope: expanding the built-ins must not bring SUBJECT_ONLY patterns
+  // back into prose scanning — a message that merely mentions a sensitive name
+  // must stay allowed.
+  const expandedDeny = expandDefaults(['$defaults'], 'deny').map(compileRegex);
+  const proseOnly = proseSafeDenyPatterns(expandedDeny);
+  assert.ok(proseOnly.length < expandedDeny.length, 'subject-only built-ins must still be filtered out for prose carriers');
+  assert.equal(proseSafeDenyPatterns(expandedDeny).some((p) => p.test('we discussed the credentials file')), false, 'prose mentioning a protected name must not hard-deny');
+  // A near-miss token (stray whitespace) must not become a silent no-op.
+  assert.ok(expandDefaults([' $defaults '], 'allow').includes('trash *'), 'whitespace around $defaults must still expand');
+  // Enforcement level: the two compiled bands must disagree exactly the way the
+  // bug did. Raw (unexpanded) globs are the pre-fix no-op → classifier decides;
+  // expanded globs approve the built-in form with zero LLM calls.
+  const rawBand = classifyBand('bash', { command: 'trash /tmp/probe.txt' }, [], ['$defaults'].map(compileGlob), []);
+  assert.equal(rawBand.action, 'classify', 'unexpanded $defaults must fall through to the classifier (pre-fix behaviour)');
+  const fixedBand = classifyBand('bash', { command: 'trash /tmp/probe.txt' }, [], allow.map(compileGlob), []);
+  assert.equal(fixedBand.action, 'allow', 'expanded globs must approve the built-in trash form');
+});
+
+test('both enforcement points expand $defaults before compiling bands (structural, src + lib)', () => {
+  for (const rel of ['../src/pre-execute.ts', '../lib/pre-execute.js']) {
+    const text = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.ok(/expandDefaults\(config\.deny, 'deny'\)\.map\(compileRegex\)/.test(text), `${rel}: the deny band must expand $defaults`);
+    assert.ok(/expandDefaults\(config\.allow, 'allow'\)\.map\(compileGlob\)/.test(text), `${rel}: the allow band must expand $defaults`);
+    // Absence side: a raw compile of either array must not come back.
+    assert.ok(!/config\.deny\.map\(compileRegex\)/.test(text), `${rel}: config.deny must never be compiled raw again`);
+    assert.ok(!/config\.allow\.map\(compileGlob\)/.test(text), `${rel}: config.allow must never be compiled raw again`);
+  }
+  for (const rel of ['../src/index.ts', '../lib/index.js']) {
+    const text = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.ok(/expandDefaults\(config\.deny, 'deny'\)\.map\(compileRegex\)/.test(text), `${rel}: the audit path must expand the same deny list`);
+    assert.ok(!/config\.deny\.map\(compileRegex\)/.test(text), `${rel}: config.deny must never be compiled raw again`);
+  }
+  for (const rel of ['../README.md', '../README.zh.md']) {
+    const text = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.ok(/\$defaults/.test(text), `${rel}: the $defaults contract must stay documented`);
   }
 });
 

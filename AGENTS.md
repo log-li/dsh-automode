@@ -41,6 +41,7 @@ src/
   prompt.ts / rules.ts / cache.ts / breaker.ts / bridge.ts / permission-state.ts / config.ts / log.ts
 lib/                  构建产物（**入库**，运行时读这里）
 scripts/              smoke / patch-icon（图标补丁自测）/ bridge-flow / compose-entries / path-trust /
+                      e2e-defaults-bands（$defaults 展开在闸门层的红绿自测）/
                       privacy-check / release-notes / e2e（含 e2e-v4-migration、e2e-intent-envelopes）
                       + fixtures/（意图窗口回归用的真实抓取信封）
                       + e2e-isolated-home.sh（★ 隔离实例一体机：setup/key-link/doctor/launch/reset）
@@ -60,6 +61,7 @@ npm run test:patch    # 单独跑补丁自测：合成 fixture + 本机真实 DS
 npm run test:flow     # approval 桥接流程
 npm run test:compose  # 复合命令写目标提取
 npm run test:pathtrust
+npm run test:defaults  # $defaults 展开在闸门层生效（内置 allow/deny 频带不被 profile 覆盖打掉）
 npm run test:v4       # opt-in：真实 v3 会话日志在「新会话格式」上重开 + 注入标识归一 + 退役形态红对照
                       # 需要 DSH_V4_NODE_MODULES 指向 ≥ v4 的 DSH 安装（本机在用实例低于 v4 时自动 SKIP 给指引）
 npm run test:intent   # opt-in：用宿主自己的 session-format catalog 打开真实历史，把真实 deriveMessages()
