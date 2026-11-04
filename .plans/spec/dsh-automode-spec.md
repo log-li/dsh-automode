@@ -361,6 +361,7 @@ src/
   - **离线红绿对照（v0.16.1 证据）**：同一对 fixture 跑修复前的 `lib/classifier.js`（`git show HEAD:lib/classifier.js`）—— **v4 = 空窗口（红，bug 复现）**，v3 = 正常渲染（说明回归只发生在 v4 信封上）；跑本版 —— **两者都渲染出答复行（绿）**。
 
 - **分类器路由解析**：`resolveRoute` 优先级为 `config.classifier → session request header → agent.options`；`classifier.provider/model` 为空时，分类器跟随会话**实际模型**（当前为 DeepSeek），而不是 agent 默认模型。若会话模型本身重/不稳定（reasoning 高开销）导致频繁 `classifier returned no verdict`，建议**固定专用分类器路由**（`classifier.provider/model` 指向支持 `reasoningEffort: off/low` 的轻量非 reasoning 模型）。
+  - **2026-11-04 部署决策（本机 web / desktop 两个 profile）**：`classifier.provider` 与 `classifier.model` **均置空**——每个 session 的分类器用该会话**当时在跑的模型**，会话中途切模型时分类器自动跟着切，不再固定路由。动因：固定路由把可用性押在单一 provider 上，该路由一旦撞配额（实测 429），分类器连续 `classifier-fail`，`failClosed` 把灰区一律判拒绝，且该故障与「动作是否危险」无关。边界：会话模型所属路由若拒绝 `reasoningEffort`，插件去掉 effort 重试一次，仍无裁决则 fail-closed 拒绝该次操作（此时换该会话的模型即可，不必改配置）。配置层改动需重载插件树（重启 DSH 或用重启按钮）才生效。
 
 - **`lib/types/config.d.ts` 存在与本机工具链相关的类型生成漂移**（2026-09-28 独立 review 检出；低优先级，**不影响运行**）：本地 `tsc` + 已装 `schemastery 3.18.4` 重新生成时，`Config` 的 `.d.ts` 会多出 `NoInfer<…>` 包裹与三参 `z<…, "defined">` 泛型（约 158 行纯类型签名变化），而入库版本是早先工具链产物。当前**刻意不回填**（v0.16.1 是 PATCH，保持 diff 聚焦；这层只影响 TS 类型面）。处置方案二选一，留待专门一次 chore：① 在固定工具链版本下重新生成并单独提交；② 把 `lib/types/` 从公开类型面移除（`exports.types` 只指 `lib/types/index.d.ts`）。**注意**：任何一次 `npm run build` 都会重新生成该文件，提交前需有意决定是否带上。
 
