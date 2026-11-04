@@ -149,6 +149,13 @@ src/
 - **验证门禁（本轮结果见变更历史）**：① 隔离实例（`HOME` 与 `DSH_HOME` 都在 `/tmp`，profile 由在用 web profile 克隆）启动零 warning；② 权限菜单与当前值触发器都渲染 Auto mode 闪电；③ 三个内置权限图标不回归；④ 切换 preset 后重开菜单仍一致；⑤ 真实（无头）浏览器 `console` / `pageerror` 为 0；⑥ **红对照**：把锚点人为改坏 → 补丁只报告、文件字节不变。Desktop 只能验证「核心插件正常 + 图标仍不显示」的预期降级，不得当作补丁成功。
 - **源文件纪律**：仓库 `patches/dsh-permission-preset-icon.mjs` 是唯一 source of truth；`~/.dsh/patches/dsh-permission-preset-icon.mjs` 只是运行期副本（`~/.dsh/apply-dsh-patches.sh` 调它），**改仓库后必须同步副本并重跑**，否则 postinstall 打的是旧脚本。
 
+#### 确定性频带的配置语义（`$defaults`，2026-11-04 定稿）
+
+- **`$defaults` 对四个数组都生效**：顶层 `deny`（正则硬拒）、顶层 `allow`（前缀 glob、零 LLM 放行），以及散文规则 `rules.deny` / `rules.allow` / `rules.environment`。展开发生在**编译频带时**：`pre-execute.ts` 与 `index.ts` 都先 `expandDefaults(config.deny, 'deny')` / `expandDefaults(config.allow, 'allow')` 再 `compileRegex` / `compileGlob`。因此 profile 写 `allow: ['$defaults', …自定义]` 会**保留**内置白名单（`trash *` / `ls*` / `git status` …），不是把它整批替换成一条字面 `$defaults`。
+- **省略 `$defaults` = 完全接管**：数组里没有该 token 时按用户原样使用，不偷偷补内置条目（既有语义不变）。
+- **为什么必须消除静默失效**：内置 allow 频带是零模型调用的快路径。它被静默打掉时行为仍安全（分类器兜底、方向偏严），但每次灰区动作都多一次模型调用；更关键的是字面 `$defaults` 编译成 glob / regex 后永远匹配不到，属**配置写了却不生效**的静默失效，从审计里也看不出来（只能反推 `matched allow glob` 消失）。
+- **审计口径**：allow 频带命中写 `pre-execute-allow`，detail 为 `matched allow glob /…/ `；分类器裁决的 detail 是一句自然语言理由。要判断快路径是否生效，看 detail 的形态，不要只看事件名。
+
 #### allowPath 白名单语义
 - `config.allowPaths` 即**全信任**：其中文件工具（`targetPaths`）与 bash 写命令（`bashWriteDestinations` 提取的目标）经真实 symlink-resolve 前缀匹配命中 → 跳过分类器（`curated allowPath`）。
 - **bash 写命令覆盖**（2026-08-29）：`cp/mv/rsync/ditto/install/tar -x(-C)/unzip(-d)/unar(-d)/curl -o/wget -O/git clone` 等非复合写命令提取目标目录/文件路径。
@@ -305,11 +312,6 @@ src/
 2c. **删除守护的剩余命中盲区（v0.18.0 记录，优先级 P3）**
    - 未纳入：语言层的删除 API（`python3 -c "shutil.rmtree(...)"`、Node `fs.rmSync`、`ruby -e File.delete` 这类**不出现在字符串位置**的调用）、`truncate -s 0 <file>`、重定向覆盖写（`> file`）、`mv <target> /dev/null`、`docker exec … rm`。解释器 `-c`/`-e` 载荷里**字面出现**的删除命令（`perl -e "unlink q(f)"`）已能命中；API 调用仍需语义分析，字符串匹配会大量误报。
    - 判据（防过度宣称）：对外只说「`rm` 类删除在闸门层被确定性拦下」，不说「一切不可逆删除都被拦」。
-2d. **`$defaults` 只对 `rules.*` 生效；profile 写 `allow: ['$defaults', …]` 会把内置 allow 频带整体打掉（2026-11-04 活体发现，优先级 P1）**
-   - **机制**：`expandDefaults` 只在 `rules.deny / rules.allow / rules.environment` 三处被调用（`pre-execute.ts` / `index.ts`）；顶层 `allow` / `deny` 数组被原样编译（`pre-execute.ts:157` 的 `config.allow.map(compileGlob)`）。于是 profile 写 `allow: ['$defaults', …lark-cli 条目]` 时，内置 `trash *` / `ls*` / `git status` 等**全部消失**，只剩自定义条目加一条永远匹配不到的字面 `$defaults` glob。
-   - **证据**：审计 `decisions.jsonl` 里 `matched allow glob` 最后一次出现是 2026-10-29；2026-11-03 两个 profile 的 `allow` 改成 `[$defaults, …lark-cli…]` 之后**再无一条**。2026-11-04 单条 `trash <file>`（非复合命令）落到分类器——`pre-execute-allow` 的 detail 是分类器给出的理由，而不是 `matched allow glob /^trash .*$/`；离线对同一命令跑 `matchAllow(compileGlob('trash *'))` 是命中的，说明丢的是配置侧那条 glob，不是匹配逻辑。
-   - **影响**：不是安全漏洞（分类器仍兜底，方向偏严），但零 LLM 快路径失效：灰区动作每次多一次模型调用、延迟上升；且 README 只承诺 `rules.*` 支持 `$defaults`，而 profile 配置注释按「顶层也支持」写的，属文档与实现的静默分歧。
-   - **修法二选一（先定 spec 再改码）**：① 加载期对顶层 `allow` / `deny` 同样展开 `$defaults`，README 与配置注释同步；② 明确只支持 `rules.*`，把顶层出现 `$defaults` 改为加载期报错，不允许静默失效。
 
 ### B. `icon` 补丁（`patches/`，不影响审批行为）
 
@@ -658,6 +660,15 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
    教训：**能被测试卡住的，就不要靠记忆**；发布流程必须有一道「文档描述 == 当前行为」的机械关卡。
 
 ## 变更历史
+
+### 未发布（2026-11-04）：`$defaults` 对顶层 `allow` / `deny` 生效
+
+- **触发**：2026-11-04 活体排查（用户追问「测试临时文件为什么不让删除」）时发现：单条 `trash <file>` 本应命中内置 allow 频带 `trash *`，实际走了分类器。审计 `decisions.jsonl` 里 `matched allow glob` 最后一次出现是 2026-10-29；2026-11-03 两个 profile 把 `allow` 改成 `['$defaults', …lark-cli…]` 之后一条都没有。
+- **根因**：`expandDefaults` 只在 `rules.deny / rules.allow / rules.environment` 三处被调用；顶层 `allow` / `deny` 被原样 `compileGlob` / `compileRegex`。字面 `$defaults` 编译成 `^\$defaults$`（allow）与一条永远匹配不到的正则（deny），内置列表整批消失。README 只承诺 `rules.*` 支持 `$defaults`，而 profile 注释按「顶层也支持」写——文档与实现的静默分歧。
+- **决策（用户 2026-11-04 拍板，选方案 ①）**：顶层 `allow` / `deny` 同样展开 `$defaults`；数组里省略该 token 时仍按用户原样使用（不偷偷补内置）。
+- **改动**：`pre-execute.ts` / `index.ts` 的编译点改为 `expandDefaults(config.deny, 'deny')` 与 `expandDefaults(config.allow, 'allow')`；README 中英的 `$defaults` 段落与参数表同步；smoke 增红绿断言（`['$defaults','x *']` 必须含 `trash *` 且 `compileGlob('trash *')` 匹配 `trash <path>`；源码结构断言两个编译点都走 `expandDefaults`）。
+- **边界**：只修「配置写了不生效」，不改频带判定顺序（deny 先于 allow、删除守卫先于 allow 均不变）。
+- **验证**：（待填：隔离实例 E2E + 活体审计读回）
 
 ### v0.18.0（2026-11-04）：删除守卫接进闸门 + 子会话按祖先继承（issue #4）
 
