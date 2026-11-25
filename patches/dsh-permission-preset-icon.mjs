@@ -15,12 +15,12 @@
  *     `icon` renders that SVG path inside the design set's shield outline; the
  *     built-in trio keep their hardcoded glyph map as the fallback.
  *
- * Both halves still need this patch on the `0.2.x` line as this script was last
- * verified (`0.2.1-rc.2`): that release ships the host schema without `icon`,
- * `optionOf()` without the passthrough, and a client bundle with the hardcoded
- * `permissionGlyphs` map. A future DSH that ships the host side itself is
- * detected and reported as `natively supported` (see below) instead of being
- * silently credited to this script.
+ * Both halves still need this patch on the `0.2.x` line as of `0.2.2-rc.5` (the
+ * release this script was last verified against): that release ships the host
+ * schema without `icon`, `optionOf()` without the passthrough, and a client
+ * bundle with the hardcoded `permissionGlyphs` map. A future DSH that ships the
+ * host side itself is detected and reported as `natively supported` (see below)
+ * instead of being silently credited to this script.
  *
  * No wire change is needed: `permissionPresets.catalog` crosses the typert
  * boundary with a result codec that declares neither `encode` nor `decode`, so
@@ -54,9 +54,13 @@
  *   left byte-identical and reported with the anchor that missed — that is the
  *   moment to check whether DSH grew client-side `icon` support, and to delete
  *   this script if it did.
- * - **Anchors are matched against the 0.1.7-rc.2 line and later.** Earlier 0.1.x
- *   lines are skipped with a note (their picker lives in a different package, so
- *   the anchors can never match) and exit 0.
+ * - **Anchors are matched against the 0.1.7-rc.2 line and later, in two bundle
+ *   shapes.** Through `0.2.1-rc.2` the client bundle is readable source; from
+ *   `0.2.2-rc.5` it is minified, so both shapes are declared as edit sets and the
+ *   first one whose anchors all match wins (the report names the shape used).
+ *   Earlier 0.1.x lines are skipped with a note (their picker lives in a
+ *   different package, so the anchors can never match) and exit 0. A shape not
+ *   declared here is still reported, never guessed.
  *
  * ## Usage
  *
@@ -267,6 +271,16 @@ function applyEdits(source, edits) {
   return out
 }
 
+/** Every anchor of one edit set that does not match `source`, as report lines. */
+function missingAnchors(source, edits) {
+  const missing = []
+  for (const edit of edits) {
+    const seen = countOf(source, edit.find)
+    if (seen !== edit.expect) missing.push(`${edit.name} — anchor ×${seen}, expected ×${edit.expect}`)
+  }
+  return missing
+}
+
 /**
  * Apply one file's edits, all or nothing.
  *
@@ -274,11 +288,17 @@ function applyEdits(source, edits) {
  * the file is reported and left byte-identical, so a partially patched bundle
  * can never be left behind.
  *
+ * A file may ship **more than one anchor shape** across DSH lines (the client
+ * bundle was readable source through `0.2.1-rc.2` and minified from
+ * `0.2.2-rc.5`). Each edit set is tried in order and the first one whose anchors
+ * all match wins, so one script keeps covering both lines instead of guessing a
+ * new shape it has not seen.
+ *
  * A marker already present is attributed with `backupProvesIt`, not assumed: see
  * the "host file that already looks patched" note in the header.
  *
  * @param file - absolute path to the built artifact.
- * @param edits - ordered `{ name, find, replace, expect }` edits.
+ * @param editSets - ordered `{ label, edits }` shapes to try.
  * @param marker - text that identifies this patch's output.
  * @param legacy - text that identifies an older/foreign injection to refuse.
  * @param backupProvesIt - `true` when the marker text could also be stock DSH's
@@ -287,7 +307,7 @@ function applyEdits(source, edits) {
  * @returns `{ outcome, detail }` with outcome one of `patched` / `would-patch` /
  * `already` / `native` / `anchor-missing` / `legacy`.
  */
-function patchFile(file, edits, marker, legacy, backupProvesIt) {
+function patchFile(file, editSets, marker, legacy, backupProvesIt) {
   let source = readFileSync(file, 'utf8')
 
   if (source.includes(marker)) {
@@ -300,34 +320,42 @@ function patchFile(file, edits, marker, legacy, backupProvesIt) {
     } catch {
       return { outcome: 'native' }
     }
-    return applyEdits(previous, edits) === source ? { outcome: 'already' } : { outcome: 'native' }
+    // Any declared shape may be the one this file was patched with, so the
+    // "did we write this?" replay tries them all: hardcoding the first shape
+    // would report our own patch as `natively supported` the moment the host
+    // half grows a second shape.
+    return editSets.some((set) => applyEdits(previous, set.edits) === source)
+      ? { outcome: 'already' }
+      : { outcome: 'native' }
   }
   if (legacy !== undefined) {
     const hit = legacy.patterns.find((pattern) => source.includes(pattern))
     if (hit !== undefined) return { outcome: 'legacy', detail: legacy.detail }
   }
 
-  const missing = []
-  for (const edit of edits) {
-    const seen = countOf(source, edit.find)
-    if (seen !== edit.expect) missing.push(`${edit.name} — anchor ×${seen}, expected ×${edit.expect}`)
-  }
-  const patched = missing.length === 0 ? applyEdits(source, edits) : undefined
+  const attempts = editSets.map((set) => ({ set, missing: missingAnchors(source, set.edits) }))
+  // Report the shape that came closest: on a bundle none of the shapes knows,
+  // its misses are the ones worth reading. Ties keep declaration order.
+  const closest = attempts.reduce((best, attempt) =>
+    attempt.missing.length < best.missing.length ? attempt : best,
+  )
+  const matched = closest.missing.length === 0 ? closest.set : undefined
+  const patched = matched === undefined ? undefined : applyEdits(source, matched.edits)
   if (patched === undefined) {
-    return {
-      outcome: 'anchor-missing',
-      detail:
-        missing.length > 0
-          ? missing
-          : ['the anchors each matched, but applying them in order did not reproduce a result — one edit is affecting another'],
-    }
+    const detail = matched === undefined
+      ? [...closest.missing, `no anchor shape matched (tried: ${editSets.map((set) => set.label).join(', ')})`]
+      : ['the anchors each matched, but applying them in order did not reproduce a result — one edit is affecting another']
+    return { outcome: 'anchor-missing', detail }
   }
 
   if (!DRY) {
     writeFileSync(`${file}${BACKUP_SUFFIX}`, readFileSync(file))
     writeFileSync(file, patched)
   }
-  return { outcome: DRY ? 'would-patch' : 'patched' }
+  return {
+    outcome: DRY ? 'would-patch' : 'patched',
+    detail: editSets.length > 1 ? [`anchor shape: ${matched.label}`] : undefined,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -377,6 +405,22 @@ const SHIELD_OUTLINE =
 
 const CLIENT_MARKER = 'dsh-automode: icon patch'
 
+/**
+ * The helper as a single compact statement — the shape the minified `0.2.2-rc.5`
+ * client bundle is written in. Same behaviour, same public names; only the
+ * layout follows the file it lands in.
+ */
+const OPTION_GLYPH_COMPACT =
+  `/* ${CLIENT_MARKER} — a host-declared \`icon\` (an SVG path \`d\`) drawn inside the shield outline. */` +
+  'function optionGlyph(option){' +
+  'const icon=option!=null?option.icon:void 0;' +
+  'if(typeof icon==="string"&&icon!==""){' +
+  'return(0,react_jsx_runtime.jsxs)("svg",{width:"16",height:"16",viewBox:"0 0 16 16",fill:"none",strokeWidth:"1","aria-hidden":true,children:[' +
+  `(0,react_jsx_runtime.jsx)("path",{d:"${SHIELD_OUTLINE}",stroke:"currentColor",strokeLinejoin:"round"}),` +
+  '(0,react_jsx_runtime.jsx)("path",{d:icon,fill:"currentColor",stroke:"none"})' +
+  ']})}' +
+  'return permissionGlyph(option!=null?option.value:"")}'
+
 const OPTION_GLYPH = [
   '',
   `\t\t/* ${CLIENT_MARKER} — a host-declared \`icon\` (an SVG path \`d\`) drawn inside the shield outline. */`,
@@ -400,26 +444,68 @@ const OPTION_GLYPH = [
   '\t\t}',
 ].join('\n')
 
-const CLIENT_EDITS = [
+/**
+ * Anchor shapes for the client bundle, most recently observed first.
+ *
+ * - `0.2.2-rc.5` minifies `lib/client.js` (no spaces, no newlines inside the
+ *   picker functions), so the readable-source anchors from `0.1.7-rc.2` through
+ *   `0.2.1-rc.2` stopped matching. Both shapes are kept so one script still
+ *   covers every line it claims to support; the shape that matches is reported
+ *   so a log shows which one a machine is on.
+ * - Only shapes verified against real bytes on disk belong here. A miss must
+ *   stay a miss (file left byte-identical) rather than a guess.
+ */
+const CLIENT_EDIT_SETS = [
   {
-    name: 'optionGlyph() helper',
-    find: '\t\tfunction permissionGlyph(value) {\n\t\t\treturn permissionGlyphs.get(value);\n\t\t}\n',
-    replace: '\t\tfunction permissionGlyph(value) {\n\t\t\treturn permissionGlyphs.get(value);\n\t\t}\n' + OPTION_GLYPH + '\n',
-    expect: 1,
+    label: 'minified bundle (0.2.2-rc.5+)',
+    edits: [
+      {
+        name: 'optionGlyph() helper',
+        find: 'function permissionGlyph(value){return permissionGlyphs.get(value)}',
+        replace: 'function permissionGlyph(value){return permissionGlyphs.get(value)}\n' + OPTION_GLYPH_COMPACT,
+        expect: 1,
+      },
+      {
+        name: 'dropdown item glyph',
+        find: 'const icon=permissionGlyph(option.value)',
+        replace: 'const icon=optionGlyph(option)',
+        expect: 1,
+      },
+      {
+        name: 'current-value trigger glyph',
+        find: 'permissionGlyph(currentValue)',
+        replace: 'optionGlyph(current)',
+        expect: 2,
+      },
+    ],
   },
   {
-    name: 'dropdown item glyph',
-    find: 'const icon = permissionGlyph(option.value);',
-    replace: 'const icon = optionGlyph(option);',
-    expect: 1,
-  },
-  {
-    name: 'current-value trigger glyph',
-    find: 'permissionGlyph(currentValue)',
-    replace: 'optionGlyph(current)',
-    expect: 2,
+    label: 'source-shaped bundle (0.1.7-rc.2 – 0.2.1)',
+    edits: [
+      {
+        name: 'optionGlyph() helper',
+        find: '\t\tfunction permissionGlyph(value) {\n\t\t\treturn permissionGlyphs.get(value);\n\t\t}\n',
+        replace: '\t\tfunction permissionGlyph(value) {\n\t\t\treturn permissionGlyphs.get(value);\n\t\t}\n' + OPTION_GLYPH + '\n',
+        expect: 1,
+      },
+      {
+        name: 'dropdown item glyph',
+        find: 'const icon = permissionGlyph(option.value);',
+        replace: 'const icon = optionGlyph(option);',
+        expect: 1,
+      },
+      {
+        name: 'current-value trigger glyph',
+        find: 'permissionGlyph(currentValue)',
+        replace: 'optionGlyph(current)',
+        expect: 2,
+      },
+    ],
   },
 ]
+
+/** The host artifact is one shape on every supported line. */
+const HOST_EDIT_SETS = [{ label: 'host artifact (0.1.7-rc.2+)', edits: HOST_EDITS }]
 
 const CLIENT_LEGACY = {
   patterns: ['shieldOutline', 'function optionGlyph('],
@@ -448,9 +534,9 @@ function main() {
   let nativeHost = 0
   const clientOutcomes = []
 
-  for (const [pkg, rel, edits, marker, legacy, backupProvesIt] of [
-    [HOST_PKG, join('lib', 'index.js'), HOST_EDITS, HOST_MARKER, undefined, true],
-    [CLIENT_PKG, join('lib', 'client.js'), CLIENT_EDITS, CLIENT_MARKER, CLIENT_LEGACY, false],
+  for (const [pkg, rel, editSets, marker, legacy, backupProvesIt] of [
+    [HOST_PKG, join('lib', 'index.js'), HOST_EDIT_SETS, HOST_MARKER, undefined, true],
+    [CLIENT_PKG, join('lib', 'client.js'), CLIENT_EDIT_SETS, CLIENT_MARKER, CLIENT_LEGACY, false],
   ]) {
     const targets = findTargets(pkg, rel)
     if (targets.length === 0) {
@@ -467,7 +553,7 @@ function main() {
         continue
       }
       found++
-      const { outcome, detail } = patchFile(file, edits, marker, legacy, backupProvesIt)
+      const { outcome, detail } = patchFile(file, editSets, marker, legacy, backupProvesIt)
       if (outcome === 'patched' || outcome === 'would-patch') touched++
       if (outcome === 'anchor-missing' || outcome === 'legacy') missing++
       if (outcome === 'native') nativeHost++
@@ -480,10 +566,10 @@ function main() {
 
   if (missing > 0) {
     console.log(
-      `\n${missing} file(s) did not match this patch's anchors — either DSH moved off the line these anchors\n` +
-        'describe (0.1.7-rc.2 and later) or the file was already modified by something else. Nothing was\n' +
-        'corrupted: those files were left byte-identical. Check whether the permission picker reads preset\n' +
-        '`icon`s natively now; if it does on both halves, delete this script.',
+      `\n${missing} file(s) did not match any anchor shape this patch knows — either DSH reshaped the bundle\n` +
+        'again (the shapes it tried are named in each report line above) or the file was already modified by\n' +
+        'something else. Nothing was corrupted: those files were left byte-identical. Check whether the\n' +
+        'permission picker reads preset `icon`s natively now; if it does on both halves, delete this script.',
     )
   }
   if (found === 0) {

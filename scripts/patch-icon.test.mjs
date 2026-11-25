@@ -92,6 +92,26 @@ const CLIENT_PRISTINE = `window.__ModuleLoader__.load({
 `
 
 /**
+ * The same picker as it ships minified — the shape `dsh-client-ui-permission-presets`
+ * `lib/client.js` has from `0.2.2-rc.5` on (no spaces or newlines inside the
+ * functions; the anchors are the exact bytes on disk). Kept next to
+ * `CLIENT_PRISTINE` so both anchor shapes this script declares stay written down
+ * as a contract.
+ */
+const CLIENT_MINIFIED =
+	'window.__ModuleLoader__.load({id:`@deepseek-ai/dsh-client-ui-permission-presets`,factory:require=>{' +
+	'let react_jsx_runtime=require("react/jsx-runtime");' +
+	'const permissionGlyphs=new Map([[`read-only`,(0,react_jsx_runtime.jsx)(PermissionIconReadOnlyRegular,{})]]);' +
+	'function permissionGlyph(value){return permissionGlyphs.get(value)}' +
+	'function PermissionSelect({catalog,selection}){const currentValue=selection.currentValue;' +
+	'const current=catalog.options.find(option=>option.value===currentValue);' +
+	'const items=catalog.options.map(option=>{const icon=permissionGlyph(option.value);' +
+	'return{id:option.value,label:option.value,...icon===void 0?{}:{icon}}});' +
+	'return(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[' +
+	'permissionGlyph(currentValue)!==void 0&&(0,react_jsx_runtime.jsx)("span",{"aria-hidden":true,children:permissionGlyph(currentValue)}),' +
+	'items]})}return{PermissionSelect}}});\n'
+
+/**
  * `HOST_PRISTINE` with this patch's two host edits already applied — the bytes a
  * DSH release that supports preset `icon` natively would ship. Identical to what
  * the script writes, which is exactly why the marker alone cannot say who wrote
@@ -229,6 +249,52 @@ const lineFor = (out, pkg) =>
 }
 
 // ---------------------------------------------------------------------------
+// 1b. Minified client bundle (0.2.2-rc.5+): the same edits against the minified
+//     anchor shape. The readable-source anchors must not be required here, and a
+//     shape this script does not know must still be reported rather than guessed.
+// ---------------------------------------------------------------------------
+{
+	const home = makeHome(tree(HOST_PRISTINE, CLIENT_MINIFIED, '0.2.2-rc.5'))
+	const { code, out } = run(home)
+	const client = readFileSync(clientPath(home), 'utf8')
+	record(
+		'minified client: patched on the minified shape, helper + both call sites rewritten',
+		code === 0 &&
+			/patched/.test(lineFor(out, CLIENT_PKG)) &&
+			out.includes('anchor shape: minified bundle (0.2.2-rc.5+)') &&
+			client.includes('dsh-automode: icon patch') &&
+			client.includes('function optionGlyph(option){') &&
+			client.includes('const icon=optionGlyph(option)') &&
+			client.includes('optionGlyph(current)') &&
+			!client.includes('shieldOutline'),
+		`exit=${code}`,
+	)
+	record('minified client: the patched artifact still parses (node --check)', nodeCheck(clientPath(home)).ok)
+	const applied = readFileSync(clientPath(home), 'utf8')
+	const second = run(home)
+	record(
+		'minified client: rerun reports "already patched" and rewrites nothing',
+		second.code === 0 &&
+			/already patched/.test(lineFor(second.out, CLIENT_PKG)) &&
+			readFileSync(clientPath(home), 'utf8') === applied,
+		`exit=${second.code}`,
+	)
+
+	const broken = CLIENT_MINIFIED.replace('const icon=permissionGlyph(option.value)', 'const icon=build()')
+	const brokenHome = makeHome(tree(HOST_PRISTINE, broken, '0.2.2-rc.5'))
+	const missed = run(brokenHome)
+	record(
+		'minified client, tampered anchor: reported as a miss, byte-identical, exit 1',
+		missed.code === 1 &&
+			readFileSync(clientPath(brokenHome), 'utf8') === broken &&
+			!existsSync(`${clientPath(brokenHome)}${BACKUP_SUFFIX}`) &&
+			missed.out.includes('ANCHORS NOT FOUND') &&
+			missed.out.includes('minified bundle (0.2.2-rc.5+)'),
+		`exit=${missed.code}`,
+	)
+}
+
+// ---------------------------------------------------------------------------
 // 2b. Native host: the anchor output is present but this script never wrote it
 //     (no `.bak` sidecar) — that is stock DSH's own code, and calling it
 //     "already patched" would be a false claim about who changed the file.
@@ -340,6 +406,7 @@ const lineFor = (out, pkg) =>
 		'dry-run: reports would-patch, touches no file, writes no backup',
 		code === 0 &&
 			(out.match(/would patch/g) ?? []).length === 2 &&
+			out.includes('anchor shape: source-shaped bundle (0.1.7-rc.2 – 0.2.1)') &&
 			readFileSync(hostPath(home), 'utf8') === HOST_PRISTINE &&
 			readFileSync(clientPath(home), 'utf8') === CLIENT_PRISTINE &&
 			!existsSync(`${hostPath(home)}${BACKUP_SUFFIX}`) &&
@@ -588,6 +655,30 @@ const realArtifacts = () => {
 				readFileSync(hostPath(applyHome), 'utf8').includes('icon: z.string()'),
 			second.code === 0 ? hostCheck.detail || clientCheck.detail || undefined : `exit=${second.code}\n${second.out}`,
 		)
+		// b2) The injected helper must bind the SAME module-level identifier the
+		//     bundle itself uses for `react/jsx-runtime`. A minifier that renames
+		//     that binding would leave the anchors matching and `node --check`
+		//     green, and only fail at render time — so it gets its own assertion.
+		const jsxBinding = /([A-Za-z_$][\w$]*)=require\("react\/jsx-runtime"\)/.exec(pristine.client)?.[1]
+		const appliedClient = readFileSync(clientPath(applyHome), 'utf8')
+		const helperAt = appliedClient.indexOf('function optionGlyph(')
+		const helperText = helperAt === -1 ? '' : appliedClient.slice(helperAt, appliedClient.indexOf('return permissionGlyph(option', helperAt))
+		if (jsxBinding === undefined || helperAt === -1) {
+			record(
+				'real artifacts, jsx-runtime binding',
+				true,
+				jsxBinding === undefined
+					? 'SKIP — this bundle declares no explicit react/jsx-runtime binding'
+					: 'SKIP — no injected optionGlyph helper to inspect',
+			)
+		} else {
+			record(
+				'real artifacts: the injected helper uses the bundle\'s own react/jsx-runtime binding',
+				helperText.includes(`(0,${jsxBinding}.jsxs)(`) && helperText.includes(`(0,${jsxBinding}.jsx)("path"`),
+				`binding=${jsxBinding}`,
+			)
+		}
+
 		const third = run(applyHome)
 		record(
 			'real artifacts: rerunning over the applied copies is a no-op for both halves',
@@ -598,11 +689,18 @@ const realArtifacts = () => {
 		)
 
 		// c) tampered copy: reported, never written.
-		const anchor = 'const icon = permissionGlyph(option.value);'
-		if (!pristine.client.includes(anchor)) {
+		// The dropdown anchor differs by bundle shape: readable source through
+		// 0.2.1-rc.2, minified from 0.2.2-rc.5. Tamper whichever shape this
+		// machine actually has so the red control keeps running on both lines.
+		const anchor = pristine.client.includes('const icon = permissionGlyph(option.value);')
+			? { find: 'const icon = permissionGlyph(option.value);', broken: 'const icon = build();' }
+			: pristine.client.includes('const icon=permissionGlyph(option.value)')
+				? { find: 'const icon=permissionGlyph(option.value)', broken: 'const icon=build()' }
+				: undefined
+		if (anchor === undefined) {
 			record('real artifacts, tampered copy', true, 'SKIP — this client bundle has no dropdown anchor to tamper with')
 		} else {
-			const tampered = pristine.client.replace(anchor, 'const icon = build();')
+			const tampered = pristine.client.replace(anchor.find, anchor.broken)
 			const home2 = scratch(pristine.host, tampered)
 			const missed = run(home2)
 			record(

@@ -145,6 +145,7 @@ src/
   2. **宿主半边**：preset schema 增加 `icon: z.string()`（schemastery，**不能写 `.optional()`**，见上）；`optionOf()` 增加 `...spec.icon !== void 0 ? { icon: spec.icon } : {}` 透传。
   3. **客户端半边**：新增 `optionGlyph(option)`——`option.icon` 是非空字符串时渲染**自带的 16×16 `svg`**（外框 = 从 0.1.7-rc.2 设计集里抄来的 shield 轮廓 path 字面量，`stroke: currentColor`；内层 = `option.icon` 的填充 path），否则回退 `permissionGlyph(option.value)`；菜单行（`catalog.options.map` 里的 `const icon = …`）与当前值触发器（两处 `permissionGlyph(currentValue)`）都改用 `optionGlyph(整条 option)`。**不引用任何 primitives 私有符号**。设置页 `PermissionRow`（新会话默认预设）本来就只渲染文本标签、不渲染 glyph → 不改。
   4. **补丁运行器**：先对每个目标文件做**全量锚点预检**、全命中才写（任一失配则该文件一字不动）；写前留 `<file>.pre-dsh-automode-icon.bak` 备份、写完留幂等 marker（重跑报 `already patched`）；支持 `--dry-run` / `--profile <name>`；逐文件报告 `patched / already / anchor-missing(哪一处)`；有失配时**退出码非 0**，由 `apply-dsh-patches.sh` WARN-skip，不让 postinstall 失败。
+  5. **锚点按 bundle 形态分套（2026-11-25 起）**：客户端产物有两种写法——`0.1.7-rc.2`–`0.2.1-rc.2` 是可读源码（带空格换行），`0.2.2-rc.5` 起 **minify**（`function permissionGlyph(value){return permissionGlyphs.get(value)}`、`const icon=permissionGlyph(option.value)`）。脚本把它声明成有序的 `CLIENT_EDIT_SETS`（`minified bundle (0.2.2-rc.5+)` 在前、`source-shaped bundle (0.1.7-rc.2 – 0.2.1)` 在后），**逐套试锚点、第一套全命中才写**；声明了多套形态时，报告点名实际用的那套（`anchor shape: <label>`）。宿主半边只有一种形态（`HOST_EDIT_SETS`）。归属复验（`already patched`）对**所有**形态各试一次 reapply——只看第一套会在宿主将来分形态时把自家补丁误判成 `natively supported`。
 - **版本边界（刻意收窄）**：锚点只针对 **0.1.7-rc.2 这一代**；其它版本（含 0.1.5 线、以及将来重构过的版本）一律**只报告失配、保持原文件不动**（不猜、不硬塞）。0.1.5 线用户仍可用 npm 0.15.4 随包发布的旧补丁。
 - **验证门禁（本轮结果见变更历史）**：① 隔离实例（`HOME` 与 `DSH_HOME` 都在 `/tmp`，profile 由在用 web profile 克隆）启动零 warning；② 权限菜单与当前值触发器都渲染 Auto mode 闪电；③ 三个内置权限图标不回归；④ 切换 preset 后重开菜单仍一致；⑤ 真实（无头）浏览器 `console` / `pageerror` 为 0；⑥ **红对照**：把锚点人为改坏 → 补丁只报告、文件字节不变。Desktop 只能验证「核心插件正常 + 图标仍不显示」的预期降级，不得当作补丁成功。
 - **源文件纪律**：仓库 `patches/dsh-permission-preset-icon.mjs` 是唯一 source of truth；`~/.dsh/patches/dsh-permission-preset-icon.mjs` 只是运行期副本（`~/.dsh/apply-dsh-patches.sh` 调它），**改仓库后必须同步副本并重跑**，否则 postinstall 打的是旧脚本。
@@ -270,7 +271,7 @@ src/
 | 运行时 `typeof` 探测的宿主导出 | 直接 import 宿主模块枚举导出 | `setApprovalPolicy`、`setSandboxMode`、`PermissionPresetService`（`current`/`set`/`derive`/`optionOf`）、服务名 `permissionPresets` 全在 |
 | 活体链路 | 真实回合的 `~/.dsh/auto-mode/decisions.jsonl` + 系统提示 | 审批答复器（`decision`）、pre-execute 闸门（`pre-execute-*`）、`auto-mode:allowlist` 段均在跑 |
 
-**`icon` 补丁在 `0.2.x` 上的现状（2026-10-17 逐字节核对）**：**宿主与客户端两个半边都仍需补丁**。`0.2.1-rc.2` 的 `dsh-permission-presets` 原生产物里既没有 `icon: z.string()`，也没有 `optionOf()` 的 `icon` 透传；客户端产物仍写死内置三档 glyph（无 `optionGlyph`、无 `option.icon`）。
+**`icon` 补丁在 `0.2.x` 上的现状（2026-10-17 逐字节核对；2026-11-25 在 `0.2.2-rc.5` 复核）**：**宿主与客户端两个半边都仍需补丁**。`0.2.1-rc.2` 的 `dsh-permission-presets` 原生产物里既没有 `icon: z.string()`，也没有 `optionOf()` 的 `icon` 透传；客户端产物仍写死内置三档 glyph（无 `optionGlyph`、无 `option.icon`）。`0.2.2-rc.5` 的宿主半边形状不变（锚点仍命中），**客户端 `lib/client.js` 改为 minify 产物**，可读源码锚点全部失配 ⇒ 已按新形态补第二套锚点（见「目标实现」第 5 条）。
 
 - **一处曾据此误判、已作废的结论（留痕防复发）**：本机那个装好的宿主文件里确实含有脚本的钉点字符串，**但它是我方脚本在 22:10 写进去的**——隔壁就躺着 `index.js.pre-dsh-automode-icon.bak`（前像里 `spec.icon` 为 0，`diff` 恰好就是那两处锚点）。教训：**「钉点字符串在场」不等于「宿主自带」**，必须同时看有没有本脚本留下的 sidecar 备份，否则会把自家人写的当上游能力。
 - **`natively supported` 因此是前瞻分支**：当宿主真的自带透传时（没有 sidecar → 不是我们写的），脚本报 `natively supported` 并逐字节不动；本机当前**没有**这样的活体目标，该分支由合成 fixture（+ 真机字节去 sidecar）覆盖。
@@ -661,6 +662,36 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 
 ## 变更历史
 
+### 未发布（2026-11-25）：DSH `0.2.2-rc.5` 客户端 bundle 改为 minify —— 图标锚点补第二套形态
+
+- **触发**：用户要求「automode 的图标加上」。核对本机安装（`@deepseek-ai/dsh` `0.2.2-rc.5`，全局 CLI 树 `~/.npm-global`，profile 经 `profiles/node_modules/@deepseek-ai/*` 软链到同一份）发现：宿主半边仍是本脚本 2026-11-23 打的补丁（`already patched`、sidecar 在场），**客户端半边 marker 缺失、锚点全失配** ⇒ 权限选择器里 Auto mode 没有 ⚡（其它三档有内置 glyph）。
+- **根因**：`0.2.2-rc.5` 的 `dsh-client-ui-permission-presets/lib/client.js` **改成 minify 产物**——`function permissionGlyph(value){return permissionGlyphs.get(value)}`、`const icon=permissionGlyph(option.value)`、`permissionGlyph(currentValue)`；补丁原先只认 `0.1.7-rc.2`–`0.2.1-rc.2` 的可读源码形态（带空格与换行），三处锚点 count 全 0。宿主半边 `lib/index.js` 形状未变，锚点仍命中。
+- **决策**：把客户端锚点改成**按形态分套**（`CLIENT_EDIT_SETS`，minified 在前、source-shaped 在后），逐套试、第一套全命中才写，报告点名命中形态；宿主半边收成单套 `HOST_EDIT_SETS`。**不猜未实测形态**这条不变——新形态只在本机真实字节上核对过才入清单。
+- **改动**：
+  - `patches/dsh-permission-preset-icon.mjs`：`patchFile()` 接 `editSets`（有序形态列表），新增 `missingAnchors()`；失配时只报**最接近的那套**的 miss 并附「tried: …」一行；命中多套形态时输出 `anchor shape: <label>`。minified 形态的注入体用紧凑单行写法（`OPTION_GLYPH_COMPACT`），source 形态保持原多行写法。
+  - `scripts/patch-icon.test.mjs`：新增 minified fixture（`CLIENT_MINIFIED`）与四条用例（apply / `node --check` / 幂等 / 篡改红对照）；自适应段（真机字节）的篡改锚点改成按形态二选一，并新增「注入体必须用 bundle 自己的 `react/jsx-runtime` 绑定名」的断言（改名只在渲染期炸，parse 抓不住）。
+- **验证（2026-11-25）**：
+  - `npm test`：smoke 全绿 + `node scripts/patch-icon.test.mjs` **36/36 通过**（含「real install as-is (0.2.2-rc.5)」与真机字节红对照、jsx 绑定名断言）。
+  - `node patches/dsh-permission-preset-icon.mjs --dry-run`（真实安装，打补丁前）：宿主 `already patched`，客户端 `would patch`，并报告 `anchor shape: minified bundle (0.2.2-rc.5+)`。
+  - **真机应用**：`patched  …/dsh-client-ui-permission-presets/lib/client.js`（`0.2.2-rc.5`），产物过 `node --check`，marker 在场，隔壁留 `client.js.pre-dsh-automode-icon.bak`（可逐字节回滚）。宿主半边 `already patched`（2026-11-23 打过，运行中实例的 boot 记录 `2026-11-25T03:26:31Z` 晚于该补丁）。
+  - **真机字节渲染断言**（Node + 真 `react/jsx-runtime`，直接取已打补丁产物的 `optionGlyph`）：9 项全过——svg 16×16、外框 shield 字面量 + `stroke: currentColor`、内层是声明的 bolt 且 `fill: currentColor`、无 `icon` 与空串都回退 `permissionGlyph(value)`。
+  - **★ 第一次「补丁打了、图标却没出来」的根因（2026-11-25 实测）**：日常 Web GUI 的**运行时不是** `~/.npm-global` 那棵树，而是 App 打包的 `app.asar`。证据链：`~/bin/dsh` → `…/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`（`ELECTRON_RUN_AS_NODE=1 exec … app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js`），该 `cli.js` 顶部 `import { runCli } from "@deepseek-ai/dsh/lib/bin.js"` **解析到 asar 内那份**；`lsof` 显示监听端口与全部 MCP 子进程都是 `DeepSeek Harness` 这个二进制。两棵树版本号相同（都 `0.2.2-rc.5`）但**产物不是同一份**（权限选择器内联样式哈希 asar=`SJRB_q` / CLI=`iWlSmW`）。⇒ 改 `~/.npm-global/**` 的宿主/客户端产物**不影响日常 GUI**；「版本号相同」不能推断「同一份产物」。
+  - **真实浏览器 E2E（已跑，2026-11-25）**：用 `~/.npm-global` 的 CLI 在同一 `DSH_HOME`、同一 `web` profile 上另起实例（:3096，临时），两项证据同时成立：
+    ① 服务出去的组合产物 `plugins/??…/dsh-client-ui-permission-presets/client.js…&rev=…` **含本脚本 marker**、内联样式哈希为 CLI 树那份（`iWlSmW`），说明补丁真的到达浏览器；
+    ② 真实浏览器打开该实例的权限菜单：`Auto mode` 行渲染 16×16 `svg`——外框 shield 字面量 + 内层 bolt 路径逐字匹配，触发器 `aria-label="访问模式，当前：Auto mode"`，五个菜单项（三内置 + auto-mode + 原生 auto review）都有 glyph，无 `pageerror`。
+  - **切换落地**：`~/bin/dsh` 从 App 运行时启动器改指向 `~/.npm-global/bin/dsh`（`ln -sfn`，可 `ln -sfn` 回 App 路径即回滚），用户重启 web 宿主后即跑在打补丁的树上。
+
+- **边界**：Desktop 的 `app.asar` 仍是已签名只读包，**不修改**（改它会破坏签名、且下次更新覆盖）；因此「改 `node_modules` 让 UI 变化」这类补丁只对**用 npm 安装的那份 CLI 起的实例**有效。要让日常 Web GUI 吃到补丁，必须让宿主跑在 CLI 树上（本机已按上条切换）；否则只能等上游原生支持预设 `icon`。
+
+- **独立 review（2026-11-25，跨模型家族）与处置**：无【严重】。逐条核验后：
+  - 【中等·采纳 #1】`already patched` 复验原先硬编码 `editSets[0].edits` → 改为遍历全部形态（当前不可触发，但宿主将来分形态会把自己打的补丁误判成 `natively supported`）。
+  - 【中等·采纳 #2】注入体写死 `react_jsx_runtime` 绑定名、无防复发断言 → 自适应段新增绑定名断言（实测回显 `binding=react_jsx_runtime`）。
+  - 【中等·采纳 #3】spec 里 E2E 占位悬空 → 已按实际结果回填，并显式登记「浏览器目视未跑」。
+  - 【中等·采纳 #4】CHANGELOG 写「一条锚点失配」与事实（三条全灭）不符 → 改为「锚点全失配的报告」。
+  - 【轻微·采纳 #5/#6/#10】spec 用例计数、`anchor shape` 措辞、补丁头注释语法一并修正。
+  - 【轻微·未采纳 #7】source-shaped 形态的标签未断言：已顺手在 dry-run 用例补断言（成本一行）。
+  - 【轻微·不修改 #8/#9】只报最接近形态的 miss（附 `tried:` 行兜底）、双形态并存时 first-match-wins：均为已声明契约，加详细输出只会让报告噪声变大。
+
 ### 未发布（2026-11-04）：`$defaults` 对顶层 `allow` / `deny` 生效
 
 - **触发**：2026-11-04 活体排查（用户追问「测试临时文件为什么不让删除」）时发现：单条 `trash <file>` 本应命中内置 allow 频带 `trash *`，实际走了分类器。审计 `decisions.jsonl` 里 `matched allow glob` 最后一次出现是 2026-10-29；2026-11-03 两个 profile 把 `allow` 改成 `['$defaults', …lark-cli…]` 之后一条都没有。
@@ -739,7 +770,7 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 - **peer 上界取 `<0.3.0-0`**（而非 `<0.3.0`）：把 `0.3.0` 的预发布一并排除，避免自动跟进未验证的 0.3 线。
 - **判据变更（补丁脚本）**：「钉点产物是否在场」不足以区分宿主自带与脚本写入。改用**本脚本必留的 `.bak` 备份**，并加第二层校验：把脚本的 edits 重新应用到该 sidecar，必须逐字节还原当前文件才算 `already patched`；没有 sidecar（或 sidecar 复现不出来）一律判 `natively supported` 并逐字节不动。陈旧 sidecar 因此无法冒领。exit 0 不变。
 - **★ 本轮自己踩的坑（留痕）**：初判时我只看「宿主文件里有钉点字符串、且 grep 不到 `dsh-automode` 字样」，就断定「0.2.0+ 宿主原生支持 `icon`」，还把它写进了本节初稿与文档事实清单。**错的**——那个宿主文件是当天 22:10 我方脚本自己写的，隔壁就有 sidecar（前像 `spec.icon` 为 0）。两位子代理各自逐字节复核后驳回，我复核确认。教训：**判断「上游能力」必须排除自家写入**，只看「字符串在场」会把自家人写的当上游；文档事实清单发出前，该类断言要先落到「原件 vs 现装件」的 diff 上。已作废的表述见「版本支持声明 → `icon` 补丁在 `0.2.x` 上的现状」。
-- **不做的事（刻意）**：不给客户端半边猜新锚点；不把 `icon` 支持做成插件运行时能力（那是宿主职责）。宿主与客户端两半都原生支持后，脚本即可删除。
+- **不做的事（刻意）**：不给客户端半边猜新锚点；不把 `icon` 支持做成插件运行时能力（那是宿主职责）。宿主与客户端两半都原生支持后，脚本即可删除。**2026-11-25 修订边界**：「不猜」指**没实测过的形态**一律只报不改；**已在本机逐字节实测的形态**（`0.2.2-rc.5` minified）按第二套锚点正式声明——两者不矛盾，判断标准是「锚点是否落在真实产物字节上」，不是「形态新不新」。
 - **本轮 E2E 结果表（2026-10-17，隔离实例：`HOME` 与 `DSH_HOME` 同时隔离，宿主 `0.2.1-rc.2`）**：
 
   | # | 链 | 结果 | 证据 |

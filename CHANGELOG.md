@@ -8,6 +8,7 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 - (track upcoming changes here; moved into a dated version section at release time — Keep a Changelog)
 
 ### Fixed
+- **The icon patch works again on DSH `0.2.2-rc.5`, where the client bundle is now minified.** `dsh-client-ui-permission-presets/lib/client.js` had been readable source through `0.2.1-rc.2`; from `0.2.2-rc.5` it ships minified, so every client anchor ("optionGlyph() helper", "dropdown item glyph", "current-value trigger glyph") matched nothing and the auto-mode ⚡ silently disappeared from the permission picker — the host half was still patched, so the report showed an `ANCHORS NOT FOUND` miss while the picker itself kept rendering the generic labels. The script now declares both bundle shapes and applies the first one whose anchors all match, naming the shape it used (`anchor shape: minified bundle (0.2.2-rc.5+)`); a shape it has not seen is still reported and left byte-identical rather than guessed. The patch still only reaches a host whose runtime is the npm-installed CLI: an application-bundled runtime (`app.asar`) never loads these files, so the same version number can show the bolt in one launch and not the other.
 - **`$defaults` now works in the top-level `deny` and `allow` arrays, not just in `rules.*`.** A profile that wrote `allow: ["$defaults", …]` got one literal `$defaults` entry instead of the built-in list: it compiled into a glob that can never match, so every built-in zero-LLM approval (`trash`, `ls`, `git status`, …) silently fell through to the classifier. The bands are now expanded before they are compiled, so a profile can extend the built-in lists while keeping them. Custom `allow` entries that were inert in such a profile take effect again too, so review that list before upgrading: a previously broken profile regains its own zero-LLM approvals.
 
 ### Thanks
@@ -165,6 +166,7 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 （发布前在此跟踪变更；发布时移入带日期的版本段——Keep a Changelog）
 
 ### 修复
+- **图标补丁在 DSH `0.2.2-rc.5` 上恢复可用——这一版把客户端产物改成了 minify。** `dsh-client-ui-permission-presets/lib/client.js` 在 `0.2.1-rc.2` 及以前是可读源码，从 `0.2.2-rc.5` 起是压缩产物，于是三条客户端锚点（`optionGlyph() helper`、`dropdown item glyph`、`current-value trigger glyph`）全部失配，权限选择器里的 Auto mode ⚡ 静默消失（宿主半边仍是打过补丁的，报告只给出一份锚点全失配，选择器本身照旧只显示通用标签）。脚本现在声明两种 bundle 形态，逐套试锚点、第一套全命中才写，并报出命中的形态（`anchor shape: minified bundle (0.2.2-rc.5+)`）；没见过的形态仍然只报不改，不硬塞。补丁仍只对「运行时是 npm 安装的那份 CLI」的宿主有效：应用自带的运行时（`app.asar`）不会加载这些文件，所以同样的版本号可能出现「一个入口有 ⚡、另一个没有」。
 - **`$defaults` 现在对顶层 `deny` / `allow` 数组生效，不再只对 `rules.*` 生效。** 此前 profile 写 `allow: ["$defaults", …]` 只会得到一条字面 `$defaults`，编译成永远匹配不到的 glob，导致所有内置的零 LLM 放行（`trash`、`ls`、`git status` 等）静默落到分类器。现在频带在编译前展开，profile 可以在保留内置列表的前提下追加自己的条目。此前因数组失效而不生效的自定义 `allow` 条目也会一起恢复生效，升级前请复核该列表：坏掉的配置会重新拿回自己的零 LLM 放行。
 
 ### 致谢
