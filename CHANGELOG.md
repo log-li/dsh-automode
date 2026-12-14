@@ -7,12 +7,15 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 ### Changed
 - (track upcoming changes here; moved into a dated version section at release time — Keep a Changelog)
 
+## [0.18.1] — 2026-12-14
+
 ### Fixed
-- **DSH `0.3.0-rc.2` loads the bundle again: the peer range now reads `<0.4.0-0` instead of `<0.3.0-0`.** On 0.3 the harness treats a plugin whose declared requirement rejects the running version as unusable — `incompatible-version`, the whole bundle skipped — so the old ceiling did not warn about the new line, it took auto mode offline: no preset row, no gate, no audit records. The checked surface is unchanged on `0.3.0-rc.2` (`tools/pre-execute`, `approval/request`, `agent/created`, the `systemPrompt` service, `setApprovalPolicy`, `setSandboxMode`, `permissionPresets`), and the permission read still works because `ctx.sessionProjections.stateOf` survives as a deprecated method that warns once per key while the state itself moved to `ctx.sessionData`. `src/` and `lib/` are byte-identical to 0.18.0; this release changes the declaration, both READMEs, `AGENTS.md`, and the spec.
-- **The icon patch works again on DSH `0.2.2-rc.5`, where the client bundle is now minified.** `dsh-client-ui-permission-presets/lib/client.js` had been readable source through `0.2.1-rc.2`; from `0.2.2-rc.5` it ships minified, so every client anchor ("optionGlyph() helper", "dropdown item glyph", "current-value trigger glyph") matched nothing and the auto-mode ⚡ silently disappeared from the permission picker — the host half was still patched, so the report showed an `ANCHORS NOT FOUND` miss while the picker itself kept rendering the generic labels. The script now declares both bundle shapes and applies the first one whose anchors all match, naming the shape it used (`anchor shape: minified bundle (0.2.2-rc.5+)`); a shape it has not seen is still reported and left byte-identical rather than guessed. The patch still only reaches a host whose runtime is the npm-installed CLI: an application-bundled runtime (`app.asar`) never loads these files, so the same version number can show the bolt in one launch and not the other.
+- **DSH `0.3.x` loads the bundle again: the peer range now reads `<0.4.0-0` instead of `<0.3.0-0`.** On 0.3, DSH skips any bundle whose declared requirement rejects the running version (`incompatible-version`) instead of warning, which left auto mode unmounted (no preset row, no gate, no audit records). Widening the upper bound restores full auto-mode loading on `0.3.x` (`0.3.0-rc.1` / `0.3.0-rc.2`) with unchanged gating and `permissions` state reading.
+- **The icon patch works again on DSH `0.2.2-rc.5` and `0.3.0-rc.1`.** `dsh-client-ui-permission-presets/lib/client.js` switched from readable source to a minified bundle in `0.2.2-rc.5` and further added a `surface` parameter (`menu` / `trigger`) to `permissionGlyph` in `0.3.0-rc.1`, causing earlier anchors to miss and leave the auto-mode ⚡ out of the picker. The script now checks all three declared shapes in order, preserves surface-specific fallback glyphs for built-in presets, and leaves any unseen shape untouched and reported. The patch still applies only to npm-CLI DSH runtimes, not desktop `app.asar` bundles.
 - **`$defaults` now works in the top-level `deny` and `allow` arrays, not just in `rules.*`.** A profile that wrote `allow: ["$defaults", …]` got one literal `$defaults` entry instead of the built-in list: it compiled into a glob that can never match, so every built-in zero-LLM approval (`trash`, `ls`, `git status`, …) silently fell through to the classifier. The bands are now expanded before they are compiled, so a profile can extend the built-in lists while keeping them. Custom `allow` entries that were inert in such a profile take effect again too, so review that list before upgrading: a previously broken profile regains its own zero-LLM approvals.
 
 ### Thanks
+- @Vertudo for diagnosing the DSH 0.3 bundle rejection and opening [PR #6](https://github.com/log-li/dsh-automode/pull/6) ([issue #5](https://github.com/log-li/dsh-automode/issues/5)).
 - @kuhaku9527 for the report and root-cause analysis behind 0.18.0's deletion guard ([issue #4](https://github.com/log-li/dsh-automode/issues/4)).
 
 ## [0.18.0] — 2026-11-04
@@ -166,11 +169,15 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 
 （发布前在此跟踪变更；发布时移入带日期的版本段——Keep a Changelog）
 
+## [0.18.1] — 2026-12-14
+
 ### 修复
-- **图标补丁在 DSH `0.2.2-rc.5` 上恢复可用——这一版把客户端产物改成了 minify。** `dsh-client-ui-permission-presets/lib/client.js` 在 `0.2.1-rc.2` 及以前是可读源码，从 `0.2.2-rc.5` 起是压缩产物，于是三条客户端锚点（`optionGlyph() helper`、`dropdown item glyph`、`current-value trigger glyph`）全部失配，权限选择器里的 Auto mode ⚡ 静默消失（宿主半边仍是打过补丁的，报告只给出一份锚点全失配，选择器本身照旧只显示通用标签）。脚本现在声明两种 bundle 形态，逐套试锚点、第一套全命中才写，并报出命中的形态（`anchor shape: minified bundle (0.2.2-rc.5+)`）；没见过的形态仍然只报不改，不硬塞。补丁仍只对「运行时是 npm 安装的那份 CLI」的宿主有效：应用自带的运行时（`app.asar`）不会加载这些文件，所以同样的版本号可能出现「一个入口有 ⚡、另一个没有」。
+- **DSH `0.3.x` 重新加载本插件：peer 上界从 `<0.3.0-0` 放宽至 `<0.4.0-0`。** 在 0.3 上，若声明的依赖范围不接受当前运行版本，宿主会直接报 `incompatible-version` 并跳过整个 bundle（不再只是打警告），导致 auto mode 整体停摆。放宽上界后，`0.3.x`（实测 `0.3.0-rc.1` / `0.3.0-rc.2`）恢复完整加载，闸门行为与权限读取保持不变。
+- **图标补丁重新兼容 DSH `0.2.2-rc.5` 与 `0.3.0-rc.1`。** `dsh-client-ui-permission-presets/lib/client.js` 从 `0.2.2-rc.5` 起改用 minify 产物，在 `0.3.0-rc.1` 上又为 `permissionGlyph` 新增 `surface` 参数（`menu` / `trigger`），导致旧锚点失配、选择器中的 Auto mode ⚡ 消失。脚本现按顺序尝试三套已实测形态并保留内置预设各 surface 的回退图标，未见过的形态仍只报不改。补丁仍只对 npm CLI 运行时有效，对桌面版 `app.asar` 不生效。
 - **`$defaults` 现在对顶层 `deny` / `allow` 数组生效，不再只对 `rules.*` 生效。** 此前 profile 写 `allow: ["$defaults", …]` 只会得到一条字面 `$defaults`，编译成永远匹配不到的 glob，导致所有内置的零 LLM 放行（`trash`、`ls`、`git status` 等）静默落到分类器。现在频带在编译前展开，profile 可以在保留内置列表的前提下追加自己的条目。此前因数组失效而不生效的自定义 `allow` 条目也会一起恢复生效，升级前请复核该列表：坏掉的配置会重新拿回自己的零 LLM 放行。
 
 ### 致谢
+- @Vertudo 定位 DSH 0.3 bundle 拒绝加载的根因并提交 [PR #6](https://github.com/log-li/dsh-automode/pull/6)（[issue #5](https://github.com/log-li/dsh-automode/issues/5)）。
 - @kuhaku9527：0.18.0 删除守卫所依据的报告与根因分析（[issue #4](https://github.com/log-li/dsh-automode/issues/4)）。
 
 ## [0.18.0] — 2026-11-04

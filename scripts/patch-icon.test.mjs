@@ -112,6 +112,23 @@ const CLIENT_MINIFIED =
 	'items]})}return{PermissionSelect}}});\n'
 
 /**
+ * Surface-keyed minified shape shipped from `0.3.0-rc.1` on: `permissionGlyph`
+ * takes `(value, surface)` with backtick literals `` `menu` `` and `` `trigger` ``.
+ */
+const CLIENT_MINIFIED_SURFACE =
+	'window.__ModuleLoader__.load({id:`@deepseek-ai/dsh-client-ui-permission-presets`,factory:require=>{' +
+	'let react_jsx_runtime=require("react/jsx-runtime");' +
+	'const permissionGlyphs=new Map([[`read-only`,{menu:(0,react_jsx_runtime.jsx)(PermissionIconReadOnlyRegular,{}),trigger:(0,react_jsx_runtime.jsx)(PermissionIconReadOnlyMedium,{})}]]);' +
+	'function permissionGlyph(value,surface){return permissionGlyphs.get(value)?.[surface]}' +
+	'function PermissionSelect({catalog,selection}){const currentValue=selection.currentValue;' +
+	'const current=catalog.options.find(option=>option.value===currentValue);' +
+	'const items=catalog.options.map(option=>{const icon=permissionGlyph(option.value,`menu`);' +
+	'return{id:option.value,label:option.value,...icon===void 0?{}:{icon}}});' +
+	'return(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[' +
+	'permissionGlyph(currentValue,`trigger`)!==void 0&&(0,react_jsx_runtime.jsx)("span",{"aria-hidden":true,children:permissionGlyph(currentValue,`trigger`)}),' +
+	'items]})}return{PermissionSelect}}});\n'
+
+/**
  * `HOST_PRISTINE` with this patch's two host edits already applied — the bytes a
  * DSH release that supports preset `icon` natively would ship. Identical to what
  * the script writes, which is exactly why the marker alone cannot say who wrote
@@ -290,6 +307,53 @@ const lineFor = (out, pkg) =>
 			!existsSync(`${clientPath(brokenHome)}${BACKUP_SUFFIX}`) &&
 			missed.out.includes('ANCHORS NOT FOUND') &&
 			missed.out.includes('minified bundle (0.2.2-rc.5+)'),
+		`exit=${missed.code}`,
+	)
+}
+
+// ---------------------------------------------------------------------------
+// 1c. Surface-keyed minified client bundle (0.3.0-rc.1+): permissionGlyph takes
+//     `(value, surface)` (`menu` / `trigger`). Built-in fallback keeps the
+//     surface parameter while host-declared icons render the shield+path SVG.
+// ---------------------------------------------------------------------------
+{
+	const home = makeHome(tree(HOST_PRISTINE, CLIENT_MINIFIED_SURFACE, '0.3.0-rc.1'))
+	const { code, out } = run(home)
+	const client = readFileSync(clientPath(home), 'utf8')
+	record(
+		'minified surface client (0.3.0-rc.1+): patched on the surface shape, helper + both call sites rewritten',
+		code === 0 &&
+			/patched/.test(lineFor(out, CLIENT_PKG)) &&
+			out.includes('anchor shape: minified bundle (0.3.0-rc.1+)') &&
+			client.includes('dsh-automode: icon patch') &&
+			client.includes('function optionGlyph(option,surface){') &&
+			client.includes('return permissionGlyph(option!=null?option.value:"",surface)}') &&
+			client.includes('const icon=optionGlyph(option,`menu`)') &&
+			client.includes('optionGlyph(current,`trigger`)') &&
+			!client.includes('shieldOutline'),
+		`exit=${code}`,
+	)
+	record('minified surface client (0.3.0-rc.1+): the patched artifact still parses (node --check)', nodeCheck(clientPath(home)).ok)
+	const applied = readFileSync(clientPath(home), 'utf8')
+	const second = run(home)
+	record(
+		'minified surface client (0.3.0-rc.1+): rerun reports "already patched" and rewrites nothing',
+		second.code === 0 &&
+			/already patched/.test(lineFor(second.out, CLIENT_PKG)) &&
+			readFileSync(clientPath(home), 'utf8') === applied,
+		`exit=${second.code}`,
+	)
+
+	const broken = CLIENT_MINIFIED_SURFACE.replace('const icon=permissionGlyph(option.value,`menu`)', 'const icon=build()')
+	const brokenHome = makeHome(tree(HOST_PRISTINE, broken, '0.3.0-rc.1'))
+	const missed = run(brokenHome)
+	record(
+		'minified surface client (0.3.0-rc.1+), tampered anchor: reported as a miss, byte-identical, exit 1',
+		missed.code === 1 &&
+			readFileSync(clientPath(brokenHome), 'utf8') === broken &&
+			!existsSync(`${clientPath(brokenHome)}${BACKUP_SUFFIX}`) &&
+			missed.out.includes('ANCHORS NOT FOUND') &&
+			missed.out.includes('minified bundle (0.3.0-rc.1+)'),
 		`exit=${missed.code}`,
 	)
 }
@@ -690,13 +754,16 @@ const realArtifacts = () => {
 
 		// c) tampered copy: reported, never written.
 		// The dropdown anchor differs by bundle shape: readable source through
-		// 0.2.1-rc.2, minified from 0.2.2-rc.5. Tamper whichever shape this
-		// machine actually has so the red control keeps running on both lines.
+		// 0.2.1-rc.2, minified from 0.2.2-rc.5, surface-keyed minified from
+		// 0.3.0-rc.1. Tamper whichever shape this machine actually has so the red
+		// control keeps running across all lines.
 		const anchor = pristine.client.includes('const icon = permissionGlyph(option.value);')
 			? { find: 'const icon = permissionGlyph(option.value);', broken: 'const icon = build();' }
-			: pristine.client.includes('const icon=permissionGlyph(option.value)')
-				? { find: 'const icon=permissionGlyph(option.value)', broken: 'const icon=build()' }
-				: undefined
+			: pristine.client.includes('const icon=permissionGlyph(option.value,`menu`)')
+				? { find: 'const icon=permissionGlyph(option.value,`menu`)', broken: 'const icon=build()' }
+				: pristine.client.includes('const icon=permissionGlyph(option.value)')
+					? { find: 'const icon=permissionGlyph(option.value)', broken: 'const icon=build()' }
+					: undefined
 		if (anchor === undefined) {
 			record('real artifacts, tampered copy', true, 'SKIP — this client bundle has no dropdown anchor to tamper with')
 		} else {

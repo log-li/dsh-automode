@@ -75,7 +75,7 @@ node patches/dsh-permission-preset-icon.mjs
 - **每次 `npm update @deepseek-ai/dsh` 或重装插件都会把它冲掉** —— 之后重跑一次即可。它不会「打一半」：先做全量锚点预检，锚点对不上的文件会被明确报告（`ANCHORS NOT FOUND`）并**逐字节保持原样**。
 - **回滚就是抄回备份。** 每个被改写的文件旁边都先留一份 `<文件名>.pre-dsh-automode-icon.bak`，重跑是空操作。`already patched` 的含义是脚本自己写过那个文件：宿主半边只有在备份加脚本自己的改动能复现当前字节时才这么报，所以陈旧或外来的备份骗不过它。宿主自己就提供 `icon` 透传的，报 `natively supported`，文件逐字节不动。
 - **它只对「运行时是 npm 安装的那份 CLI」的宿主有效。** 补丁改的是磁盘上的包，只有宿主进程真的加载它们才生效。如果你的 Web 界面由应用自带的运行时（例如 Electron 应用的 `app.asar`）提供，那份永远不会被改到：改用 npm 安装的 CLI 起界面（`<npm 前缀>/bin/dsh web`），或等上游原生支持。两套安装可能版本号相同但产物不同——判断依据是「服务出去的那份产物」，不是版本号。
-- **它覆盖 `0.1.7-rc.2` 这一代到 `0.2.x`，两半都打。** 比 `0.1.7` 更早的版本线会被标注后跳过（那几代的权限选择器在另一个包里，锚点不可能命中）。`0.2.2-rc.5` 上两半都还需要打，因为宿主 schema 与客户端都不读预设 `icon`；同时从 `0.2.2-rc.5` 起客户端产物是 **minify** 的，所以脚本声明了两种锚点形态（`0.2.1-rc.2` 及以前是可读源码，之后是压缩产物），逐套试、第一套全命中才写，并在报告里点名命中的形态（`anchor shape: minified bundle (0.2.2-rc.5+)`）。没有任何已知形态命中的文件逐字节不动，报告点名是哪一处锚点没中。将来某一代 DSH 自己在宿主半边提供透传时，这一半会报 `natively supported`；等客户端也开始读预设 `icon`，删掉脚本即可。
+- **它覆盖 `0.1.7-rc.2` 这一代到 `0.3.x`，两半都打。** 比 `0.1.7` 更早的版本线会被标注后跳过（那几代的权限选择器在另一个包里，锚点不可能命中）。`0.2.2-rc.5` 与 `0.3.0-rc.1` 上两半都还需要打，因为宿主 schema 与客户端都不读预设 `icon`：从 `0.2.2-rc.5` 起客户端产物转为 **minify**，`0.3.0-rc.1` 又为 `permissionGlyph` 新增 `surface` 参数（`menu` / `trigger`），脚本声明全部三种锚点形态，逐套试、第一套全命中才写，并在报告里点名命中的形态（例如 `anchor shape: minified bundle (0.3.0-rc.1+)`）。没有任何已知形态命中的文件逐字节不动，报告点名是哪一处锚点没中。将来某一代 DSH 自己在宿主半边提供透传时，这一半会报 `natively supported`；等客户端也开始读预设 `icon`，删掉脚本即可。
 - `npm run test:patch`（已并入 `npm test`）用合成 fixture 覆盖 apply / 幂等 / dry-run / 锚点失配 / 外来注入拒绝 / 参数错误，以及 `natively supported` 与 `already patched` 的区分（包括陈旧 sidecar 不得冒充脚本自己的产物），并对「判错时一个字节都不写」做字节级断言；本机存在真实 DSH 安装时，还会**拿真实产物的副本**跑一遍（两个补丁产物都过 `node --check`）。
 
 
@@ -270,6 +270,7 @@ node scripts/audit.mjs --fail-on-pairs --limit 500  # 存在矛盾对即 exit 1�
 | @WSL043 | 💻 权限兼容层 namespace-probe 思路（[PR #2](https://github.com/log-li/dsh-automode/pull/2)，共同署名） |
 | @xiaolinziwang | 🐛 bug 报告（[issue #1](https://github.com/log-li/dsh-automode/issues/1)） |
 | @kuhaku9527 | 🐛 bug 报告 + 根因分析（[issue #4](https://github.com/log-li/dsh-automode/issues/4)） |
+| @Vertudo | 🐛🔧 DSH 0.3 peer 范围诊断与修复（[issue #5](https://github.com/log-li/dsh-automode/issues/5)、[PR #6](https://github.com/log-li/dsh-automode/pull/6)） |
 
 当 auto 模式激活时，插件会"影子化"审批策略的系统提示，让模型看到 "auto" 而不是 "ask"。这告诉模型：工具拒绝来自自动化审查者，而非人类。模型会相应调整重试策略（尝试更小/更安全动作，而不是问用户）。
 
@@ -291,7 +292,7 @@ src/
 
 ## 兼容性与贡献
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`、0.3 线实测于 `0.3.0-rc.2`。有两点要说明白：
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`，0.3 线实测于 `0.3.0-rc.1`（macOS CLI）与 `0.3.0-rc.2`（Windows 桌面版）。有两点要说明白：
 
 - 范围覆盖 `0.3.x` 的预发布，是因为 DSH 评估插件要求时**让预发布参与比较**（`semver.satisfies(version, range, { includePrerelease: true })`）。这比以前更要紧：**DSH 0.3 会拒绝声明范围不接受当前版本的 bundle**——报 `incompatible-version` 并跳过整个 bundle——而 `0.2.x` 只是跳过单行、profile 照常启动。所以 `<0.3.0-0` 在 `0.3.0-rc.2` 上直接让 auto mode 整个失效，而不是给一条警告。npm 式安装仍按不带该标志的规则解析同一个字符串，预发布宿主可能遇 `ERESOLVE`；`dsh plugin add`（pnpm）则打警告照装。
 - `npm run typecheck` 编译的是本仓 devDependency（`@deepseek-ai/dsh-*` 0.1.0-rc.8），不是你在跑的宿主。把它指向 `0.2.1-rc.2` 的 `.d.ts` 后，tsc 会报两类类型漂移：v3 兼容分支里的 `tool-result`（0.2.x 的 `ContentBlockMap` 已无该分支），以及 `agent/created` 监听器的返回类型。两者都只是编译期问题：该分支在 0.2.x 上不可达，监听器返回 `undefined` 也符合新签名。运行时行为不受影响。
@@ -305,7 +306,7 @@ src/
 
 dsh `0.1.5-rc.1` 移除了 `session.events` 访问器——没有投影路径时，每个 auto-mode 回合都会在组装系统提示时报 `Cannot read properties of undefined (reading 'length')`（v0.11.2 修复）。插件运行时探测的宿主导出在 `0.2.1-rc.2` 上全部存在：`setApprovalPolicy`、`setSandboxMode`、`PermissionPresetService`（含 `current` / `set` / `derive` / `optionOf`）与服务名 `permissionPresets`。
 
-`0.3.0-rc.2` 上这些全都在：注册的会话状态从投影注册表迁入 `ctx.sessionData`，因此 `ctx.sessionProjections.stateOf(session, key)` 标为 deprecated——它仍会折叠并返回 `permissions` 状态，只是每个 key 记一条 deprecation 警告——而门所依赖的事件（`tools/pre-execute`、`approval/request`、`agent/created`）与 `systemPrompt` 服务未变。所以 `0.3.x` 支持是**声明修正**，不是代码改动：`src/` 与 `lib/` 与 0.18.0 逐字节相同。
+`0.3.0-rc.1` / `0.3.0-rc.2` 上这些全都在：注册的会话状态从投影注册表迁入 `ctx.sessionData`，因此 `ctx.sessionProjections.stateOf(session, key)` 标为 deprecated——它仍会折叠并返回 `permissions` 状态，只是每个 key 记一条 deprecation 警告——而门所依赖的事件（`tools/pre-execute`、`approval/request`、`agent/created`）与 `systemPrompt` 服务未变。所以 `0.3.x` 支持是**声明修正**，不是运行时代码改动（`src/` 与 `lib/*.js` 与 `0.18.0` 一致，仅同步了 `lib/types/config.d.ts` 与可选图标补丁）。
 
 DSH session format v4（`dsh ≥ 0.1.7-alpha.1`）退役了 catch-all 的 `plugin` 消息来源标识，并拒绝所有 durable 消息槽位上的该形态。注入消息改用本插件自有的 source kind——与 v3 → v4 会话日志迁移把老记录归一到的标识一致，因此两代格式都接受，无需版本探测（v0.15.4 修复）。`0.2.x` 与 `0.3.x` 上的会话格式仍是 v4，没有 v5，v3 → v4 迁移也仍被接受。
 

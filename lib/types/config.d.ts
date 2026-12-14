@@ -41,139 +41,144 @@ type DefaultsKey = keyof typeof DEFAULTS_MAP;
  * Expand `$defaults` tokens in an array: replace each `"$defaults"` with
  * the built-in entries for that key. If no `$defaults` is present, the
  * array is returned as-is (user takes full ownership).
+ *
+ * The token match ignores surrounding whitespace (`" $defaults "` still
+ * expands): a near-miss would otherwise compile into a pattern that matches
+ * nothing and disappear silently — the exact failure class the 2026-11-04 fix
+ * removed (review finding: no silent no-ops).
  */
 export declare function expandDefaults(arr: readonly string[], key: DefaultsKey): string[];
-export declare const Config: z<Schemastery.ObjectS<{
+export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     /** Regex patterns that hard-reject. First match wins. */
-    deny: z<string[], string[]>;
+    deny: z<string[], string[], "defined">;
     /** Prefix-glob patterns that zero-LLM approve (after deny). */
-    allow: z<string[], string[]>;
+    allow: z<string[], string[], "defined">;
     /** Read-only tools that default-allow (unless deny matched). */
-    readOnlyTools: z<string[], string[]>;
+    readOnlyTools: z<string[], string[], "defined">;
     /** Curated full-trust external directories. */
-    allowPaths: z<string[], string[]>;
+    allowPaths: z<string[], string[], "defined">;
     /** Allow writes inside the working directory without classifier. */
-    allowInsideWorkingDirectory: z<boolean, boolean>;
-    classifier: z<Schemastery.ObjectS<{
+    allowInsideWorkingDirectory: z<boolean, boolean, "defined">;
+    classifier: z<Schemastery.ObjectS<NoInfer<{
         /** Provider route; empty = follow the session. */
-        provider: z<string, string>;
+        provider: z<string, string, "defined">;
         /** Model id; empty = follow the session. */
-        model: z<string, string>;
+        model: z<string, string, "defined">;
         /** Trailing transcript messages for the classifier. */
-        maxTranscriptMessages: z<number, number>;
+        maxTranscriptMessages: z<number, number, "defined">;
         /** Output token budget. */
-        maxTokens: z<number, number>;
+        maxTokens: z<number, number, "defined">;
         /** Sampling temperature. */
-        temperature: z<number, number>;
+        temperature: z<number, number, "defined">;
         /** Reasoning level hint (off/low/medium/high); 'off' disables reasoning. */
-        reasoningLevel: z<string, string>;
+        reasoningLevel: z<string, string, "defined">;
         /** How many recent direct user messages feed the intent block (CC-style). */
-        maxIntentMessages: z<number, number>;
-    }>, Schemastery.ObjectT<{
+        maxIntentMessages: z<number, number, "defined">;
+    }>>, Schemastery.ObjectT<NoInfer<{
         /** Provider route; empty = follow the session. */
-        provider: z<string, string>;
+        provider: z<string, string, "defined">;
         /** Model id; empty = follow the session. */
-        model: z<string, string>;
+        model: z<string, string, "defined">;
         /** Trailing transcript messages for the classifier. */
-        maxTranscriptMessages: z<number, number>;
+        maxTranscriptMessages: z<number, number, "defined">;
         /** Output token budget. */
-        maxTokens: z<number, number>;
+        maxTokens: z<number, number, "defined">;
         /** Sampling temperature. */
-        temperature: z<number, number>;
+        temperature: z<number, number, "defined">;
         /** Reasoning level hint (off/low/medium/high); 'off' disables reasoning. */
-        reasoningLevel: z<string, string>;
+        reasoningLevel: z<string, string, "defined">;
         /** How many recent direct user messages feed the intent block (CC-style). */
-        maxIntentMessages: z<number, number>;
-    }>>;
-    rules: z<Schemastery.ObjectS<{
-        deny: z<string[], string[]>;
-        allow: z<string[], string[]>;
-        environment: z<string[], string[]>;
-    }>, Schemastery.ObjectT<{
-        deny: z<string[], string[]>;
-        allow: z<string[], string[]>;
-        environment: z<string[], string[]>;
-    }>>;
+        maxIntentMessages: z<number, number, "defined">;
+    }>>, "plain">;
+    rules: z<Schemastery.ObjectS<NoInfer<{
+        deny: z<string[], string[], "defined">;
+        allow: z<string[], string[], "defined">;
+        environment: z<string[], string[], "defined">;
+    }>>, Schemastery.ObjectT<NoInfer<{
+        deny: z<string[], string[], "defined">;
+        allow: z<string[], string[], "defined">;
+        environment: z<string[], string[], "defined">;
+    }>>, "plain">;
     /** Fail-closed on classifier failure. */
-    failClosed: z<boolean, boolean>;
+    failClosed: z<boolean, boolean, "defined">;
     /** Enable the pre-execute gate. */
-    preExecuteGate: z<boolean, boolean>;
+    preExecuteGate: z<boolean, boolean, "defined">;
     /** Classifier call timeout (ms). */
-    timeoutMs: z<number, number>;
+    timeoutMs: z<number, number, "defined">;
     /** Context budget for task-alignment input. */
-    classifyContextChars: z<number, number>;
+    classifyContextChars: z<number, number, "defined">;
     /** Max args characters for signature. */
-    maxArgsChars: z<number, number>;
+    maxArgsChars: z<number, number, "defined">;
     /** Consecutive DENY count to trip the breaker. */
-    breakerConsecutive: z<number, number>;
+    breakerConsecutive: z<number, number, "defined">;
     /** Total DENY count to trip the breaker. */
-    breakerTotal: z<number, number>;
-}>, Schemastery.ObjectT<{
+    breakerTotal: z<number, number, "defined">;
+}>>, Schemastery.ObjectT<NoInfer<{
     /** Regex patterns that hard-reject. First match wins. */
-    deny: z<string[], string[]>;
+    deny: z<string[], string[], "defined">;
     /** Prefix-glob patterns that zero-LLM approve (after deny). */
-    allow: z<string[], string[]>;
+    allow: z<string[], string[], "defined">;
     /** Read-only tools that default-allow (unless deny matched). */
-    readOnlyTools: z<string[], string[]>;
+    readOnlyTools: z<string[], string[], "defined">;
     /** Curated full-trust external directories. */
-    allowPaths: z<string[], string[]>;
+    allowPaths: z<string[], string[], "defined">;
     /** Allow writes inside the working directory without classifier. */
-    allowInsideWorkingDirectory: z<boolean, boolean>;
-    classifier: z<Schemastery.ObjectS<{
+    allowInsideWorkingDirectory: z<boolean, boolean, "defined">;
+    classifier: z<Schemastery.ObjectS<NoInfer<{
         /** Provider route; empty = follow the session. */
-        provider: z<string, string>;
+        provider: z<string, string, "defined">;
         /** Model id; empty = follow the session. */
-        model: z<string, string>;
+        model: z<string, string, "defined">;
         /** Trailing transcript messages for the classifier. */
-        maxTranscriptMessages: z<number, number>;
+        maxTranscriptMessages: z<number, number, "defined">;
         /** Output token budget. */
-        maxTokens: z<number, number>;
+        maxTokens: z<number, number, "defined">;
         /** Sampling temperature. */
-        temperature: z<number, number>;
+        temperature: z<number, number, "defined">;
         /** Reasoning level hint (off/low/medium/high); 'off' disables reasoning. */
-        reasoningLevel: z<string, string>;
+        reasoningLevel: z<string, string, "defined">;
         /** How many recent direct user messages feed the intent block (CC-style). */
-        maxIntentMessages: z<number, number>;
-    }>, Schemastery.ObjectT<{
+        maxIntentMessages: z<number, number, "defined">;
+    }>>, Schemastery.ObjectT<NoInfer<{
         /** Provider route; empty = follow the session. */
-        provider: z<string, string>;
+        provider: z<string, string, "defined">;
         /** Model id; empty = follow the session. */
-        model: z<string, string>;
+        model: z<string, string, "defined">;
         /** Trailing transcript messages for the classifier. */
-        maxTranscriptMessages: z<number, number>;
+        maxTranscriptMessages: z<number, number, "defined">;
         /** Output token budget. */
-        maxTokens: z<number, number>;
+        maxTokens: z<number, number, "defined">;
         /** Sampling temperature. */
-        temperature: z<number, number>;
+        temperature: z<number, number, "defined">;
         /** Reasoning level hint (off/low/medium/high); 'off' disables reasoning. */
-        reasoningLevel: z<string, string>;
+        reasoningLevel: z<string, string, "defined">;
         /** How many recent direct user messages feed the intent block (CC-style). */
-        maxIntentMessages: z<number, number>;
-    }>>;
-    rules: z<Schemastery.ObjectS<{
-        deny: z<string[], string[]>;
-        allow: z<string[], string[]>;
-        environment: z<string[], string[]>;
-    }>, Schemastery.ObjectT<{
-        deny: z<string[], string[]>;
-        allow: z<string[], string[]>;
-        environment: z<string[], string[]>;
-    }>>;
+        maxIntentMessages: z<number, number, "defined">;
+    }>>, "plain">;
+    rules: z<Schemastery.ObjectS<NoInfer<{
+        deny: z<string[], string[], "defined">;
+        allow: z<string[], string[], "defined">;
+        environment: z<string[], string[], "defined">;
+    }>>, Schemastery.ObjectT<NoInfer<{
+        deny: z<string[], string[], "defined">;
+        allow: z<string[], string[], "defined">;
+        environment: z<string[], string[], "defined">;
+    }>>, "plain">;
     /** Fail-closed on classifier failure. */
-    failClosed: z<boolean, boolean>;
+    failClosed: z<boolean, boolean, "defined">;
     /** Enable the pre-execute gate. */
-    preExecuteGate: z<boolean, boolean>;
+    preExecuteGate: z<boolean, boolean, "defined">;
     /** Classifier call timeout (ms). */
-    timeoutMs: z<number, number>;
+    timeoutMs: z<number, number, "defined">;
     /** Context budget for task-alignment input. */
-    classifyContextChars: z<number, number>;
+    classifyContextChars: z<number, number, "defined">;
     /** Max args characters for signature. */
-    maxArgsChars: z<number, number>;
+    maxArgsChars: z<number, number, "defined">;
     /** Consecutive DENY count to trip the breaker. */
-    breakerConsecutive: z<number, number>;
+    breakerConsecutive: z<number, number, "defined">;
     /** Total DENY count to trip the breaker. */
-    breakerTotal: z<number, number>;
-}>>;
+    breakerTotal: z<number, number, "defined">;
+}>>, "plain">;
 /** The normalized output type of the config schema. */
 export type ConfigType = typeof Config extends Schema<any, infer T> ? T : never;
 export {};
