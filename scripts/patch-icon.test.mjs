@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const PATCH = join(ROOT, 'patches', 'dsh-permission-preset-icon.mjs')
@@ -335,6 +336,47 @@ const lineFor = (out, pkg) =>
 	)
 	record('minified surface client (0.3.0-rc.1+): the patched artifact still parses (node --check)', nodeCheck(clientPath(home)).ok)
 	const applied = readFileSync(clientPath(home), 'utf8')
+	{
+		let captured
+		const mockRequire = (id) => {
+			if (id === 'react/jsx-runtime') {
+				return {
+					jsx: (type, props) => ({ type, props }),
+					jsxs: (type, props) => ({ type, props }),
+				}
+			}
+			throw new Error(`unexpected require: ${id}`)
+		}
+		runInNewContext(applied.replace('return{PermissionSelect}', 'return{PermissionSelect,optionGlyph}'), {
+			PermissionIconReadOnlyRegular: 'RO-REG',
+			PermissionIconReadOnlyMedium: 'RO-MED',
+			window: {
+				__ModuleLoader__: {
+					load: ({ factory }) => {
+						captured = factory(mockRequire)
+					},
+				},
+			},
+		})
+		const gMenuIcon = captured.optionGlyph({ value: 'auto-mode', icon: 'M1 1Z' }, 'menu')
+		const gTrigIcon = captured.optionGlyph({ value: 'auto-mode', icon: 'M1 1Z' }, 'trigger')
+		const gMenuFallback = captured.optionGlyph({ value: 'auto-mode' }, 'menu')
+		const gTrigFallback = captured.optionGlyph({ value: 'auto-mode' }, 'trigger')
+		const gNull = captured.optionGlyph(null, 'menu')
+		const gReadOnlyTrig = captured.optionGlyph({ value: 'read-only' }, 'trigger')
+		const gDefaultTrig = captured.optionGlyph({ value: 'default' }, 'trigger')
+		record(
+			'minified surface client (0.3.0-rc.1+): runtime optionGlyph executes cleanly across icon/fallback/surface cases',
+			gMenuIcon?.type === 'svg' &&
+				gTrigIcon?.type === 'svg' &&
+				gMenuIcon?.props?.children?.[1]?.props?.d === 'M1 1Z' &&
+				gMenuFallback === undefined &&
+				gTrigFallback === undefined &&
+				gNull === undefined &&
+				gReadOnlyTrig?.type === 'RO-MED' &&
+				gDefaultTrig === undefined,
+		)
+	}
 	const second = run(home)
 	record(
 		'minified surface client (0.3.0-rc.1+): rerun reports "already patched" and rewrites nothing',

@@ -292,7 +292,7 @@ src/
 
 ## 兼容性与贡献
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`，0.3 线实测于 `0.3.0-rc.1`（macOS CLI）与 `0.3.0-rc.2`（Windows 桌面版）。有两点要说明白：
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`，0.3 线实测于 `0.3.0-rc.1`（macOS CLI，隔离运行时启动与闸门探针）与 `0.3.0-rc.2`（Windows 桌面版：bundle 兼容性与宿主服务/事件核验，未在 Windows 上跑完整回合）。有两点要说明白：
 
 - 范围覆盖 `0.3.x` 的预发布，是因为 DSH 评估插件要求时**让预发布参与比较**（`semver.satisfies(version, range, { includePrerelease: true })`）。这比以前更要紧：**DSH 0.3 会拒绝声明范围不接受当前版本的 bundle**——报 `incompatible-version` 并跳过整个 bundle——而 `0.2.x` 只是跳过单行、profile 照常启动。所以 `<0.3.0-0` 在 `0.3.0-rc.2` 上直接让 auto mode 整个失效，而不是给一条警告。npm 式安装仍按不带该标志的规则解析同一个字符串，预发布宿主可能遇 `ERESOLVE`；`dsh plugin add`（pnpm）则打警告照装。
 - `npm run typecheck` 编译的是本仓 devDependency（`@deepseek-ai/dsh-*` 0.1.0-rc.8），不是你在跑的宿主。把它指向 `0.2.1-rc.2` 的 `.d.ts` 后，tsc 会报两类类型漂移：v3 兼容分支里的 `tool-result`（0.2.x 的 `ContentBlockMap` 已无该分支），以及 `agent/created` 监听器的返回类型。两者都只是编译期问题：该分支在 0.2.x 上不可达，监听器返回 `undefined` 也符合新签名。运行时行为不受影响。
