@@ -5,6 +5,7 @@
  *   node scripts/smoke.test.mjs
  */
 import assert from 'node:assert/strict';
+import semver from 'semver';
 import { mkdtempSync, writeFileSync, rmSync, realpathSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1665,6 +1666,59 @@ test('the release SOP keeps the mandatory issue-closure step (AGENTS.md + spec)'
     assert.match(text, /issue 闭环/, `${label} must keep the issue-closure step`);
     assert.match(text, /gh issue close/, `${label} must say HOW to close it`);
     assert.match(text, /Fixes #/, `${label} must record that Refs does not close an issue`);
+  }
+});
+
+console.log('peerDependencies semver compatibility (v0.18.2, issue #7)');
+test('every @deepseek-ai/dsh-* peer satisfies both default semver and includePrerelease on 0.3.x', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const peers = Object.entries(pkg.peerDependencies ?? {}).filter(([name]) => name.startsWith('@deepseek-ai/dsh-'));
+  assert.equal(peers.length, 7, 'expected all 7 @deepseek-ai/dsh-* peerDependencies');
+
+  // Red control (the v0.18.1 bug): without an explicit 0.3.0-* comparator, default
+  // semver.satisfies rejects 0.3.0-alpha.1 / 0.3.0-rc.1 / 0.3.0-rc.2.
+  assert.equal(semver.satisfies('0.3.0-rc.2', '>=0.1.0-rc.6 <0.4.0-0'), false);
+
+  const defaultAccepted = ['0.1.0-rc.6', '0.2.0', '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0'];
+  const includePrereleaseAccepted = [...defaultAccepted, '0.2.2-rc.5'];
+  const rejected = ['0.4.0-rc.1', '0.4.0'];
+
+  for (const [name, range] of peers) {
+    for (const ver of defaultAccepted) {
+      assert.equal(
+        semver.satisfies(ver, range),
+        true,
+        `${name} (${range}) must satisfy ${ver} in default semver mode (without includePrerelease)`,
+      );
+    }
+    for (const ver of includePrereleaseAccepted) {
+      assert.equal(
+        semver.satisfies(ver, range, { includePrerelease: true }),
+        true,
+        `${name} (${range}) must satisfy ${ver} with { includePrerelease: true }`,
+      );
+    }
+    for (const ver of rejected) {
+      assert.equal(
+        semver.satisfies(ver, range),
+        false,
+        `${name} (${range}) must reject ${ver} in default semver mode`,
+      );
+      assert.equal(
+        semver.satisfies(ver, range, { includePrerelease: true }),
+        false,
+        `${name} (${range}) must reject ${ver} with { includePrerelease: true }`,
+      );
+    }
+  }
+});
+
+test('the release SOP keeps the semver prerelease lower-bound rule (AGENTS.md + spec)', () => {
+  const agents = readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8');
+  const spec = readFileSync(new URL('../.plans/spec/dsh-automode-spec.md', import.meta.url), 'utf8');
+  for (const [label, text] of [['AGENTS.md', agents], ['spec', spec]]) {
+    assert.match(text, /includePrerelease/, `${label} must document default vs includePrerelease semver behavior`);
+    assert.match(text, /0\.3\.0-alpha\.1/, `${label} must document the explicit prerelease lower-bound branch`);
   }
 });
 

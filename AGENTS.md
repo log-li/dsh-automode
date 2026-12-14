@@ -11,10 +11,15 @@ DSH 生态插件：**自主审批（auto mode）**——确定性频带 + pre-ex
 - **host 半边插件，无 client 半边**：`package.json` 的 `dsh.bundle.patch: ./cordis.patch.yml` 挂载自身，
   加入 profile 的 `dsh.profile.bundles` 即生效。**同一入口只能有一条注册路径**——bundle 路径与
   `cordis.patch.yml` 里手写 `insert` 不得同时存在（`duplicate loader entry id` 会启动即崩）。
-- **peer 范围**：`@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0`。`0.2.x` 已实测（`0.2.1-rc.2`），
+- **peer 范围**：`@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`。`0.2.x` 已实测（`0.2.1-rc.2`），
   `0.3.x` 已实测（`0.3.0-rc.1` macOS CLI 与 `0.3.0-rc.2` Windows 桌面版）。**`≥0.4.0` 未验证**——只有对新内核实测通过后才上调（见 spec §版本支持声明）。
   宿主对 bundle 的要求是**拒绝式**：范围不接受运行版本时，DSH 3 会报 `incompatible-version` 并跳过整个 bundle，
   所以上界落后一个主线 = 插件整个不加载，而不是少一行。
+  **硬规约（扩界防复发，v0.18.2 / issue #7）**：每次把 `@deepseek-ai/dsh-*` `peerDependencies` 放宽到新的
+  minor/major 版本线（如 `0.3.x`、`0.4.x`）时，**必须同时追加该版本线自身的预发布下界分支**
+  （如 `|| >=0.3.0-alpha.1 <0.4.0-0`），确保**不带 `{ includePrerelease: true }` 的默认 `semver.satisfies`**
+  同样接受该线预发布（仅写 `<0.4.0-0` 时因缺少 `0.3.0-*` comparator 会被默认 `node-semver` 拒掉）；
+  发布前必须通过 `npm test`（`smoke.test.mjs` peer-range 门禁）双模式核验。
 - **权限事实双探测**：`0.1.0-rc.6–0.1.4.x` 读会话事件日志，`≥0.1.5-rc.1` 读会话权限投影；
   兼容层用 namespace-import + 运行时 `typeof` 探测，**不在模块加载期假定宿主导出存在**
   （宿主移除 legacy 导出会直接拖垮整个 plugin tree）。
@@ -57,7 +62,7 @@ patches/              可选的本地补丁脚本（**随 npm 包发布**）：d
 npm run build         # src → lib；**lib/ 入库，改 src 后必须 build 并一起提交**
 npm run typecheck
 npm test              # smoke（含 README 政策措辞守卫 + CHANGELOG 当前版本段守卫 + Release notes 双语断言 +
-                      # tracked 树隐私断言）+ 补丁自测（scripts/patch-icon.test.mjs）
+                      # peerDependencies semver 双模式门禁 + tracked 树隐私断言）+ 补丁自测（scripts/patch-icon.test.mjs）
 npm run test:patch    # 单独跑补丁自测：合成 fixture + 本机真实 DSH 产物副本（apply/幂等/native 与
                       # already patched 判定/node --check/篡改红对照）
 npm run test:flow     # approval 桥接流程
@@ -113,7 +118,7 @@ git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
 `.github/workflows/release.yml`：**CI 刻意不装依赖、不跑构建/测试**（本仓 peer 依赖宿主私有包，
 公共 registry 装不上）→ 只断言 `lib/index.js` 与 `CHANGELOG.md` 存在 → `npm publish --provenance --ignore-scripts`
 → 自动创建 GitHub Release（notes 由 `scripts/release-notes.mjs` 从 CHANGELOG 抽取，双语）。
-**因此质量门全在本机**：发布前置 = `npm run build` 后 `lib/` 入库 + `npm test`（smoke + 补丁自测）绿 +
+**因此质量门全在本机**：发布前置 = `npm run build` 后 `lib/` 入库 + `npm test`（含 `smoke.test.mjs` peer-range 门禁 + 补丁自测）绿 +
 独立模型家族 review 完成 + CHANGELOG 两个半区定稿（去掉 `unreleased`）+ README/CHANGELOG 与实现逐段对齐。
 详见 spec §发布流程。
 

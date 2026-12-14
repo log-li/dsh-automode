@@ -7,6 +7,14 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 ### Changed
 - (track upcoming changes here; moved into a dated version section at release time — Keep a Changelog)
 
+## [0.18.2] — 2026-12-14
+
+### Fixed
+- **DSH `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2` now satisfy all `@deepseek-ai/dsh-*` peer ranges under default `semver` resolution too.** Under default `node-semver` rules (without `includePrerelease`), `>=0.1.0-rc.6 <0.4.0-0` still rejected `0.3.0-*` prereleases because no `0.3.0` prerelease comparator appeared in that range. Each `@deepseek-ai/dsh-*` peer range now reads `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`, so `0.3.x` prereleases are accepted alongside stable releases without changing runtime behavior.
+
+### Thanks
+- @GooDAnDReaDY for reporting the `0.3.0-rc.2` peer-range rejection in `0.18.1` ([issue #7](https://github.com/log-li/dsh-automode/issues/7)).
+
 ## [0.18.1] — 2026-12-14
 
 ### Fixed
@@ -168,6 +176,14 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 ## [Unreleased]
 
 （发布前在此跟踪变更；发布时移入带日期的版本段——Keep a Changelog）
+
+## [0.18.2] — 2026-12-14
+
+### 修复
+- **DSH `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2` 现在在默认 `semver` 解析下也满足全部 `@deepseek-ai/dsh-*` peer 范围。** 不带 `includePrerelease` 的默认 `node-semver` 规则下，单独写 `>=0.1.0-rc.6 <0.4.0-0` 仍会因缺少 `0.3.0` 预发布比较项而拒绝 `0.3.0-*`。七个 `@deepseek-ai/dsh-*` peer 现改为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`，在保持运行期行为不变的同时让 `0.3.x` 预发布与正式版一起通过检查。
+
+### 致谢
+- @GooDAnDReaDY 报告 `0.18.1` 在 `0.3.0-rc.2` 上仍被 peer 范围拒绝的问题（[issue #7](https://github.com/log-li/dsh-automode/issues/7)）。
 
 ## [0.18.1] — 2026-12-14
 

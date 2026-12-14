@@ -271,6 +271,7 @@ node scripts/audit.mjs --fail-on-pairs --limit 500  # 存在矛盾对即 exit 1�
 | @xiaolinziwang | 🐛 bug 报告（[issue #1](https://github.com/log-li/dsh-automode/issues/1)） |
 | @kuhaku9527 | 🐛 bug 报告 + 根因分析（[issue #4](https://github.com/log-li/dsh-automode/issues/4)） |
 | @Vertudo | 🐛🔧 DSH 0.3 peer 范围诊断与修复（[issue #5](https://github.com/log-li/dsh-automode/issues/5)、[PR #6](https://github.com/log-li/dsh-automode/pull/6)） |
+| @GooDAnDReaDY | 🐛 bug 报告（[issue #3](https://github.com/log-li/dsh-automode/issues/3)、[issue #7](https://github.com/log-li/dsh-automode/issues/7)） |
 
 当 auto 模式激活时，插件会"影子化"审批策略的系统提示，让模型看到 "auto" 而不是 "ask"。这告诉模型：工具拒绝来自自动化审查者，而非人类。模型会相应调整重试策略（尝试更小/更安全动作，而不是问用户）。
 
@@ -292,9 +293,9 @@ src/
 
 ## 兼容性与贡献
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`，0.3 线实测于 `0.3.0-rc.1`（macOS CLI，隔离运行时启动与闸门探针）与 `0.3.0-rc.2`（Windows 桌面版：bundle 兼容性与宿主服务/事件核验，未在 Windows 上跑完整回合）。有两点要说明白：
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`，0.3 线实测于 `0.3.0-rc.1`（macOS CLI，隔离运行时启动与闸门探针）与 `0.3.0-rc.2`（兼容性核验与 Windows 桌面版宿主服务/事件核验，未在 Windows 上跑完整回合）。有两点要说明白：
 
-- 范围覆盖 `0.3.x` 的预发布，是因为 DSH 评估插件要求时**让预发布参与比较**（`semver.satisfies(version, range, { includePrerelease: true })`）。这比以前更要紧：**DSH 0.3 会拒绝声明范围不接受当前版本的 bundle**——报 `incompatible-version` 并跳过整个 bundle——而 `0.2.x` 只是跳过单行、profile 照常启动。所以 `<0.3.0-0` 在 `0.3.0-rc.2` 上直接让 auto mode 整个失效，而不是给一条警告。npm 式安装仍按不带该标志的规则解析同一个字符串，预发布宿主可能遇 `ERESOLVE`；`dsh plugin add`（pnpm）则打警告照装。
+- **DSH 0.3 会拒绝声明范围不接受当前版本的 bundle**——报 `incompatible-version` 并跳过整个 bundle——而 `0.2.x` 只是跳过单行、profile 照常启动。由于不带 `{ includePrerelease: true }` 的默认 `node-semver`（`semver.satisfies`）会拒绝只写了 `>=0.1.0-rc.6 <0.4.0-0` 的 `0.3.0-*` 预发布，这里显式加上 `|| >=0.3.0-alpha.1 <0.4.0-0` 分支，使 `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2` 在**默认 `semver` 解析与 `{ includePrerelease: true }` 下都通过**（`0.2.x` 的预发布如 `0.2.2-rc.5` 仍依赖 `{ includePrerelease: true }`）。
 - `npm run typecheck` 编译的是本仓 devDependency（`@deepseek-ai/dsh-*` 0.1.0-rc.8），不是你在跑的宿主。把它指向 `0.2.1-rc.2` 的 `.d.ts` 后，tsc 会报两类类型漂移：v3 兼容分支里的 `tool-result`（0.2.x 的 `ContentBlockMap` 已无该分支），以及 `agent/created` 监听器的返回类型。两者都只是编译期问题：该分支在 0.2.x 上不可达，监听器返回 `undefined` 也符合新签名。运行时行为不受影响。
 
 权限事实（预设 / 沙箱 / 审批策略）经两条自动探测的读取路径获取：

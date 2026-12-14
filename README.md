@@ -271,6 +271,7 @@ Thanks to everyone who contributed to @log.li/dsh-automode:
 | @xiaolinziwang | 🐛 bug reports ([issue #1](https://github.com/log-li/dsh-automode/issues/1)) |
 | @kuhaku9527 | 🐛 bug report + root-cause analysis ([issue #4](https://github.com/log-li/dsh-automode/issues/4)) |
 | @Vertudo | 🐛🔧 DSH 0.3 peer-range diagnosis & fix ([issue #5](https://github.com/log-li/dsh-automode/issues/5), [PR #6](https://github.com/log-li/dsh-automode/pull/6)) |
+| @GooDAnDReaDY | 🐛 bug reports ([issue #3](https://github.com/log-li/dsh-automode/issues/3), [issue #7](https://github.com/log-li/dsh-automode/issues/7)) |
 
 When auto mode is active, the plugin shadows the approval-policy system prompt so the model sees "auto" instead of "ask". This tells the model that tool rejections come from the automated reviewer, not from a human. The model adjusts its retry strategy accordingly (try a smaller/safer action instead of asking the user).
 
@@ -292,9 +293,9 @@ src/
 
 ## Compatibility & contributions
 
-**Supported dsh versions: `0.1.0-rc.6` – `0.3.x`** (peer range `>=0.1.0-rc.6 <0.4.0-0`); the 0.2 line is tested on `0.2.1-rc.2`, the 0.3 line on `0.3.0-rc.1` (macOS CLI, isolated runtime boot & gate probes) and `0.3.0-rc.2` (Windows desktop: bundle compatibility + host service/event inspection; full turn not verified on Windows). Two caveats worth stating plainly:
+**Supported dsh versions: `0.1.0-rc.6` – `0.3.x`** (peer range `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`); the 0.2 line is tested on `0.2.1-rc.2`, the 0.3 line on `0.3.0-rc.1` (macOS CLI, isolated runtime boot & gate probes) and `0.3.0-rc.2` (compat check + Windows desktop host service/event inspection; full turn not verified on Windows). Two caveats worth stating plainly:
 
-- The range covers `0.3.x` prereleases because DSH evaluates plugin requirements with prereleases participating (`semver.satisfies(version, range, { includePrerelease: true })`). That matters more than it used to: **DSH 0.3 refuses a bundle whose declared range rejects the running version** — it reports `incompatible-version` and skips the bundle — where `0.2.x` only skipped a single row and left the profile running. `<0.3.0-0` therefore took auto mode offline entirely on `0.3.0-rc.2` rather than warning about it. npm-style installs still resolve the same string without that flag, so a prerelease host can hit `ERESOLVE`; `dsh plugin add` (pnpm) warns and installs.
+- **DSH 0.3 refuses a bundle whose declared range rejects the running version** — it reports `incompatible-version` and skips the bundle — where `0.2.x` only skipped a single row and left the profile running. Because default `node-semver` (`semver.satisfies` without `{ includePrerelease: true }`) rejects `0.3.0-*` prereleases against `>=0.1.0-rc.6 <0.4.0-0` alone, the `|| >=0.3.0-alpha.1 <0.4.0-0` branch is explicit so `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2` pass under **both** default `semver` resolution and `{ includePrerelease: true }` (while `0.2.x` prereleases such as `0.2.2-rc.5` still rely on `{ includePrerelease: true }`).
 - `npm run typecheck` compiles against this repo's dev dependency (`@deepseek-ai/dsh-*` 0.1.0-rc.8), not against the host you run. Pointed at `0.2.1-rc.2`'s `.d.ts`, tsc reports type drift in the v3 compatibility branch (its `ContentBlockMap` no longer has `tool-result`) and in the `agent/created` handler's return type. Both are compile-time only: the branch is unreachable on 0.2.x and the handler returns `undefined`, which the new mode accepts. Runtime behaviour is unaffected.
 
 Permission facts (preset / sandbox / approval) are read through two auto-detected paths:

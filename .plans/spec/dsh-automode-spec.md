@@ -26,7 +26,7 @@ Status: implemented
 |---|---|
 | 代码库 | 独立实现 dsh-automode；借鉴 Nuo-cl / pi-automode 的设计模式（见「致谢与参考」） |
 | npm 名 | `dsh-automode`（无连字符） |
-| peerDeps | 精简到最少必需；`@deepseek-ai/dsh-*` 显式声明 `>=0.1.0-rc.6 <0.4.0-0`（`0.2.x`、`0.3.x` 已实测，见「版本支持声明」） |
+| peerDeps | 精简到最少必需；`@deepseek-ai/dsh-*` 显式声明 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`（`0.2.x`、`0.3.x` 已实测，见「版本支持声明」） |
 | 语言 | TypeScript |
 | 规则体系 | deny（正则硬拒绝）+ allow（前缀 glob 白名单）+ 散文规则给分类器 |
 | 读取策略 | 只读工具默认放行，deny 列表里的敏感位置除外 |
@@ -253,7 +253,13 @@ src/
 
 ## 版本支持声明
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0`；实测 `0.2.1-rc.2`、`0.3.0-rc.1`（macOS CLI）、`0.3.0-rc.2`（Windows 桌面版））。**宿主的准入是拒绝式的**：`dsh ≥ 0.3` 用 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility` 判定，内部即 `semver.satisfies(runtime, range, { includePrerelease: true })`；不满足就报 `incompatible-version` 并**跳过整个 bundle**——上界落后一个主线等于插件整体不加载，而不是像 `0.2.x` 那样只少一行。`includePrerelease` 让 `0.3.x` 的 rc 落在范围内；npm 式安装仍按不带该标志的规则解析同一个字符串（预发布宿主可能 `ERESOLVE`），`dsh plugin add`（pnpm）打 unmet peer 警告但照装（实测 12.4.1：`Issues with peer dependencies found` + exit 0）。权限事实经两条自动探测的读取路径获取：
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`；实测 `0.2.1-rc.2`、`0.3.0-rc.1`（macOS CLI）、`0.3.0-rc.2`（Windows 桌面版与兼容校验））。**宿主的准入是拒绝式的**：`dsh ≥ 0.3` 用 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility` 判定，内部即 `semver.satisfies(runtime, range, { includePrerelease: true })`；不满足就报 `incompatible-version` 并**跳过整个 bundle**——上界落后一个主线等于插件整体不加载，而不是像 `0.2.x` 那样只少一行。同时在**不带 `{ includePrerelease: true }` 的默认 `node-semver`** 下，只写 `>=0.1.0-rc.6 <0.4.0-0` 仍会拒绝 `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2`（因为比较集里没有任何 `[0,3,0]-*` 预发布项）；追加 `|| >=0.3.0-alpha.1 <0.4.0-0` 后，`0.3.x` 预发布在默认 `semver` 解析与 `{ includePrerelease: true }` 下**双模式均通过**（`0.2.x` 的预发布如 `0.2.2-rc.5` 仍依赖 `{ includePrerelease: true }`）；`dsh plugin add`（pnpm）在无预发布比较项的旧版本线上打 unmet peer 警告但照装（实测 12.4.1：`Issues with peer dependencies found` + exit 0）。
+
+**永久兼容/校验门禁规则（v0.18.2 / issue #7 固化）**：
+1. 每次把 `@deepseek-ai/dsh-*` `peerDependencies` 放宽到新的 minor/major 版本线（如 `0.3.x`、`0.4.x`）时，**必须显式追加该版本线自身的预发布下界分支**（如 `|| >=0.3.0-alpha.1 <0.4.0-0`），不能只靠上界 `<0.4.0-0`。
+2. `npm test`（`scripts/smoke.test.mjs` peer-range 门禁）对 `package.json` 中全部 7 个 `@deepseek-ai/dsh-*` peer 执行**双模式核验**：默认 `semver.satisfies(version, range)`（不带 `includePrerelease`）须通过目标线预发布与正式版（`0.1.0-rc.6`、`0.2.0`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0`），`{ includePrerelease: true }` 须同时通过 `0.2.2-rc.5`，且两种模式都必须拒绝下一主/次线（`0.4.0-rc.1`、`0.4.0`）。
+
+权限事实经两条自动探测的读取路径获取：
 
 | dsh 版本 | 权限读取路径 |
 |---|---|
@@ -310,7 +316,7 @@ src/
 - **命名依据**：v4 迁移对非第一方插件名（`auto-mode` 不在其 `RENAMED_PRODUCERS` / `RELEASED_SAME_NAME_PRODUCERS` 表内）的兜底正是 `` `plugin:${plugin}` ``。
 - 唯一副作用：老宿主 trajectory 的来源标签由「Plugin · auto-mode」变为「Plugin:auto-mode」（纯呈现，不影响判定与投递）。
 
-- **`≥ 0.4.0` 未验证**：peer 上界为 `<0.4.0-0`；`0.3.x` 已实测（`0.3.0-rc.2`，见上表）。只有对新内核实测通过后才应再上调——宿主是拒绝式的，上界落后一个主线就等于插件整体停摆，不是少一行。
+- **`≥ 0.4.0` 未验证**：peer 范围为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`；`0.3.x` 已实测（`0.3.0-rc.1` / `0.3.0-rc.2`，见上表）。只有对新内核实测通过后才应再上调，且上调时必须按本节门禁规则显式补新版本线的预发布下界分支——宿主是拒绝式的，上界落后一个主线就等于插件整体停摆，不是少一行。
 - 不升 major 的理由：单次兼容修复对使用者零行为变化；1.0.0 的时机由 dsh 内核 stable 驱动，不由单次兼容修复驱动。
 
 ## 已知问题 / 待办
@@ -685,8 +691,18 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
    `npm test` 会断言 README 中英不含被取代的政策措辞、且都写明「用户是最终决断者 / 硬底线 /
    double-check 流程」，并断言 **CHANGELOG 当前版本段**不含被取代的底线句。
    教训：**能被测试卡住的，就不要靠记忆**；发布流程必须有一道「文档描述 == 当前行为」的机械关卡。
+7. **★ peerDependencies 扩界必过双模式 semver 门禁（v0.18.2 / issue #7）**：每次放宽 `@deepseek-ai/dsh-*` peer 范围到新 minor/major 线时，必须附带该线预发布下界分支（如 `|| >=0.3.0-alpha.1 <0.4.0-0`），并在发布前通过 `npm test`（`smoke.test.mjs` 对全部 7 个 peer 的默认 `semver.satisfies` + `{ includePrerelease: true }` 双模式断言）。
 
 ## 变更历史
+
+### v0.18.2（2026-12-14）：修复 DSH `0.3.0-rc.2` 默认 semver 拒绝（issue #7）+ 固化预发布门禁
+
+- **根因**：`0.18.1` 把七个 `@deepseek-ai/dsh-*` `peerDependencies` 设为 `>=0.1.0-rc.6 <0.4.0-0`。在不带 `{ includePrerelease: true }` 的默认 `node-semver` 解析（`semver.satisfies(ver, range)`）下，该比较集里没有任何 `0.3.0-*` 预发布项，导致 `0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2` 均返回 `false`（issue #7，@GooDAnDReaDY）。
+- **核心变更**：
+  - `package.json`：七个 `@deepseek-ai/dsh-*` peer 全部更新为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`（`@deepseek-ai/cordis` 与 `@deepseek-ai/schemastery` 不变）；版本升至 `0.18.2`；`devDependencies` 新增 `semver`（无新增运行期依赖）。`src/` 与 `lib/` 运行时代码零改动。
+  - `scripts/smoke.test.mjs`：新增 `peerDependencies semver compatibility (v0.18.2, issue #7)` 回归测试，覆盖 `0.18.1` 红对照（`>=0.1.0-rc.6 <0.4.0-0` 默认拒绝 `0.3.0-rc.2`）以及全部 7 个 `@deepseek-ai/dsh-*` peer 在**默认模式**（`0.1.0-rc.6`、`0.2.0`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0` 通过，`0.4.0-rc.1`/`0.4.0` 拒绝）与 **`{ includePrerelease: true }`**（额外通过 `0.2.2-rc.5`，拒绝 `0.4.0-rc.1`/`0.4.0`）的双模式断言；并加结构守卫校验 `AGENTS.md` 与本 spec 保留该门禁规约。
+  - 文档与规则：`AGENTS.md` 与本 spec 固化「每次扩展 `@deepseek-ai/dsh-*` peer 到新 minor/major 线时，必须附带显式预发布下界分支并过 `npm test` 双模式门禁」；`README.md` / `README.zh.md` 同步支持范围说明并在 Contributors 表登记 @GooDAnDReaDY（#3、#7）；`CHANGELOG.md` 中英双半区补入 `0.18.2` 条目并致谢 @GooDAnDReaDY。
+- **验证**：`npm run typecheck`、`npm run build`（`lib/` 无脏差异）、`npm test`（smoke 147 项 + patch-icon 41/41）、`test:flow`、`test:pathtrust`、`test:defaults`、`test:v4`（189 迁移 / 10 注入 / 3 红拒）、`test:intent`（绿 5/5、红对照 0/5）、`release-notes.mjs`（`0.18.2` / `v0.18.2`）、`check:privacy`（81 tracked files clean）全通过；临时目录 `npm pack` 隔离验证：`evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.2')` 与 `0.3.0-rc.1` 均为 `undefined`、默认 `semver.satisfies('0.3.0-rc.2', range)` 7 个 peer 全为 `true`、隔离 `dsh 0.3.0-rc.2` `--dump-config` 含 `auto-mode` 且 `--port 0 --no-open` 启动写入 `boot`（`dsh-automode v0.18.2 active`）。**边界**：`0.3.0-rc.2` 隔离启动未接真实 LLM 路由，未重跑真实模型回合。
 
 ### v0.18.1（2026-12-14）：DSH `0.3.x` 兼容（PR #6）+ 图标补丁适配 `0.3.0-rc.1` + `$defaults` 收尾
 
