@@ -312,7 +312,7 @@ dsh `0.1.5-rc.1` 移除了 `session.events` 访问器——没有投影路径时
 DSH session format v4（`dsh ≥ 0.1.7-alpha.1`）退役了 catch-all 的 `plugin` 消息来源标识，并拒绝所有 durable 消息槽位上的该形态。注入消息改用本插件自有的 source kind——与 v3 → v4 会话日志迁移把老记录归一到的标识一致，因此两代格式都接受，无需版本探测（v0.15.4 修复）。`0.2.x` 与 `0.3.x` 上的会话格式仍是 v4，没有 v5，v3 → v4 迁移也仍被接受。
 
 同一次格式变更还把工具结果从「用户消息包裹」改成了原生 `tool` 消息。还原用户意图时**两种形态都读**，因此你对 `ask_user_question` 的答复在两代格式上都算授权（v0.16.1 修复，在 `0.2.1-rc.2` 上仍然正确）。
-- **仅在 macOS 上验证**。已针对 macOS 文件系统、[DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 运行时与开发时使用的 DSH 版本做过测试。路径语义——包括 macOS 的 `/tmp` → `/private/tmp` 软链（由 realpath 最近祖先解析处理）与工作区路径信任——**尚未在 Linux / Windows 上验证**，deny 模式与路径匹配在这些平台上可能有差异。
+- **真实 DSH 运行时验证目前限于 macOS CLI（`0.3.0-rc.1`）与 Windows 桌面版（`0.3.0-rc.2` 宿主服务/事件核验，未在 Windows 上跑完整回合）。** 真实 DSH 宿主下的路径语义——包括 macOS 的 `/tmp` → `/private/tmp` 软链（由 realpath 最近祖先解析处理）与工作区路径信任——**尚未在 Linux DSH 或 Windows 完整回合上验证**，宿主 deny 模式与路径匹配在这些平台上可能有差异；同时，插件层的路径信任、`$defaults`、smoke、桥接流与隐私门禁（`npm test`、`test:pathtrust`、`test:defaults`、`test:flow`、`check:privacy`）会在每次 PR 与推送到 `main` 时于 Ubuntu Node 24 CI 上自动运行。
 - **PR CI 门禁：** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 在每次 PR 与推送到 `main` 时于 Ubuntu + Node 24 上自动运行 `check:privacy`、`typecheck`、`build`（校验随仓提交的 `lib/` 未过期）、`test`、`test:flow`、`test:pathtrust`、`test:defaults` 与 `release:notes`；依赖本机 DSH 安装、真实会话历史或实时模型路由的检查（`test:compose`、`test:v4`、`test:intent`、`test:e2e`）仍在本地运行。
 - **发现 bug，或其它平台上有问题？** 欢迎提交 issue 或 PR：[github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode)。
 

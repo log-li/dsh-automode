@@ -678,7 +678,7 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 2. **PR CI（`.github/workflows/ci.yml`）与发布（`.github/workflows/release.yml`）职责分离**：
    - `ci.yml` 在 `pull_request`（目标 `main`）与 `push`（`main`）上用 Node 24 + `npm ci`（`package-lock.json` 锁定 `devDependencies` 与公共 npm 上的 `@deepseek-ai/*@0.1.0-rc.8`）运行自包含门禁：`check:privacy`、`typecheck`、`build` + `lib/` 同步断言（`git status --porcelain lib/` 为空）、`test`、`test:flow`、`test:pathtrust`、`test:defaults`、`release:notes`；依赖本机 DSH 宿主/会话日志/实时模型路由的 `test:compose`、`test:v4`、`test:intent`、`test:e2e` 仍在本地执行。
    - `release.yml` 刻意不装依赖、不跑构建/测试（直接消费随 git 提交的 `lib/`）→ 只**断言产物存在**（`lib/index.js` + `CHANGELOG.md`）→ `npm publish --provenance --ignore-scripts`（`--ignore-scripts` 跳过 `prepublishOnly` 的 `tsc`，否则缺 `@types/node` 会 TS2688）→ 自动创建/更新 GitHub Release（notes 由 `scripts/release-notes.mjs` 抽取，双语）。
-3. **npm 认证 = Trusted Publishing（OIDC）**：workflow 靠 `id-token: write`，**不设** `NODE_AUTH_TOKEN`/`registry-url`（设了会退回 token 认证或 `E404`；Node 24 是 `npm ≥ 11.5.1` 的前提）。**因此质量门全在本机**：`npm run build` 后 `lib/` 入库 + `npm test` 绿 + 独立模型家族 review + 本机端到端验证（见上「E2E 门禁」）+ CHANGELOG 两半定稿。
+3. **npm 认证 = Trusted Publishing（OIDC）**：workflow 靠 `id-token: write`，**不设** `NODE_AUTH_TOKEN`/`registry-url`（设了会退回 token 认证或 `E404`；Node 24 是 `npm ≥ 11.5.1` 的前提）。**因此发版前置门禁**：`npm run build` 后 `lib/` 入库 + `ci.yml` 绿 + 本机 `npm test`（含 `smoke.test.mjs` peer-range 门禁 + 补丁自测）及宿主相关 E2E（见上「E2E 门禁」）+ 独立模型家族 review + CHANGELOG 两半定稿。
 4. 发布前按全局规则完成 code review 后 push tag（流程见全局规则，措辞不落本公开文档）。
 5. **★ 发布后必做：issue 闭环（2026-11-04 补入 SOP）**——「发布完成」= 产物上线 **且** 对应 issue 已回复并关闭 **且** 贡献者已登记，三者缺一不算完成：
    - 发布前先 `gh issue list --state open`，确认本次改动对应哪条 issue，并把它的验收要点落到 E2E 证据表；
@@ -699,8 +699,8 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 
 ### 2026-12-14（CI / unreleased）：新增 PR 检查工作流 `.github/workflows/ci.yml`
 
-- **核心变更**：新增 `.github/workflows/ci.yml`（`pull_request` 目标 `main` + `push` 到 `main`，`permissions: { contents: read }`，`concurrency` 按 workflow + PR 号/ref 取消陈旧运行，Node 24 + `cache: 'npm'`），自动运行 `npm ci`、`check:privacy`、`typecheck`、`build` + `git status --porcelain lib/` 同步门禁、`test`、`test:flow`、`test:pathtrust`、`test:defaults` 与 `release:notes`；依赖本机 DSH 宿主或实时路由的 `test:compose`、`test:v4`、`test:intent`、`test:e2e` 明确排除在远程 CI 之外。同步更新 `README.md`、`README.zh.md`、`AGENTS.md` 与本 spec §发布流程。
-- **验证**：`npm run check:privacy`、`npm run typecheck`、`npm run build`、`npm test`（含隔离 `HOME=$(mktemp -d)` 下无 `~/.dsh` 的 `patch-icon.test.mjs` 36/36 全绿）、`test:flow`、`test:pathtrust`、`test:defaults`、`release:notes` 全绿。
+- **核心变更**：新增 `.github/workflows/ci.yml`（`pull_request` 目标 `main` + `push` 到 `main`，`permissions: { contents: read }`，`concurrency` 按 workflow + PR 号/ref 取消陈旧运行，Node 24 + `cache: 'npm'`），自动运行 `npm ci`、`check:privacy`、`typecheck`、`build` + `git status --porcelain lib/` 同步门禁、`test`、`test:flow`、`test:pathtrust`、`test:defaults` 与 `release:notes`；依赖本机 DSH 宿主或实时路由的 `test:compose`、`test:v4`、`test:intent`、`test:e2e` 明确排除在远程 CI 之外。同步更新 `.github/workflows/release.yml` 注释（去除已过时的「公共 registry 装不上」表述，改为说明发布工作流刻意跳过 `npm ci` 直接发布已同步的 `lib/`）、`README.md`、`README.zh.md`（区分 macOS CLI/Windows 桌面真实 DSH 运行时验证与 Ubuntu Node 24 插件层 CI）、`AGENTS.md` 与本 spec §发布流程。
+- **验证**：`npm run check:privacy`、`npm run typecheck`、`npm run build`、`npm test`（含隔离 `HOME=$(mktemp -d)` 下无 `~/.dsh` 的 `patch-icon.test.mjs` 36/36 全绿）、`test:flow`、`test:pathtrust`、`test:defaults`、`release:notes` 全绿，并在 `main` 推送后验证 GitHub Actions `ci.yml` Ubuntu Node 24 实跑通过。
 
 ### v0.18.2（2026-12-14）：修复 DSH `0.3.0-rc.2` 默认 semver 拒绝（issue #7）+ 固化预发布门禁
 

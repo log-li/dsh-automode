@@ -117,10 +117,11 @@ PR 与 `main` 推送会自动触发 [`.github/workflows/ci.yml`](.github/workflo
 git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
 ```
 
-`.github/workflows/release.yml`：**CI 刻意不装依赖、不跑构建/测试**（本仓 peer 依赖宿主私有包，
-公共 registry 装不上）→ 只断言 `lib/index.js` 与 `CHANGELOG.md` 存在 → `npm publish --provenance --ignore-scripts`
+`.github/workflows/release.yml`：**发布工作流刻意不装依赖、不重跑构建/测试**，直接发布已提交的 `lib/` 产物
+（`ci.yml` 已在 PR/`main` 上通过 `package-lock.json` 安装公开依赖并运行全部非宿主测试）→ 只断言 `lib/index.js` 与 `CHANGELOG.md` 存在
+→ `npm publish --provenance --ignore-scripts`（跳过 `prepublishOnly` 的 `tsc`，避免无 `node_modules` 时重编）
 → 自动创建 GitHub Release（notes 由 `scripts/release-notes.mjs` 从 CHANGELOG 抽取，双语）。
-**因此质量门全在本机**：发布前置 = `npm run build` 后 `lib/` 入库 + `npm test`（含 `smoke.test.mjs` peer-range 门禁 + 补丁自测）绿 +
+**局部与活体质量门仍在本机**：发布前置 = `npm run build` 后 `lib/` 入库 + `npm test`（含 `smoke.test.mjs` peer-range 门禁 + 补丁自测）绿 +
 独立模型家族 review 完成 + CHANGELOG 两个半区定稿（去掉 `unreleased`）+ README/CHANGELOG 与实现逐段对齐。
 详见 spec §发布流程。
 

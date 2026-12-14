@@ -25,15 +25,12 @@ jobs:
         # npm 优先用该 token 而非 OIDC → `E404 Not Found - PUT …`
         # （provenance 却已签署成功，极具误导性）。见 npm/cli#8730。
 
-      # Why no build/test here: dsh-automode peer-depends on host-private
-      # @deepseek-ai packages (e.g. dsh-sandbox-policy 0.1.x exists only
-      # inside a DSH host; the public registry only has 0.0.x), so a standalone
-      # CI cannot resolve/install them. Quality gate stays LOCAL: Spec-first
-      # implementation + typecheck/build + the smoke suite (`npm test`) + opt-in
-      # real-model E2E (`npm run test:e2e`) + independent-model
-      # review, all before the release is triggered. (The smoke suite grows every
-      # release — read the count from `npm test` instead of trusting a number in
-      # this comment.) The compiled lib/ ships in git, so publishing needs no CI build.
+      # Why no npm ci / build / test here: release.yml intentionally skips
+      # installing dependencies and rebuilding so it publishes the already-built,
+      # git-committed lib/ directly (PR/main verification runs in ci.yml via
+      # package-lock.json, while host-dependent checks like test:compose,
+      # test:v4, test:intent, and test:e2e stay local alongside independent-model
+      # review before tagging).
       - name: Verify release artifacts
         run: |
           test -f lib/index.js || { echo "lib/index.js missing — run npm run build before tagging"; exit 1; }
@@ -46,10 +43,10 @@ jobs:
         # **直接绕过 OIDC** → `ENEEDAUTH`。可信发布只靠 `id-token: write`。
         #
         # `--ignore-scripts` 跳过 `prepublishOnly`（= `npm run build` → `tsc`）：
-        # 本仓 CI 刻意不装依赖（宿主私有 @deepseek-ai 包在公共 registry 上无法解析），
-        # 缺 `@types/node` 会让 tsc 报 TS2688（2026-09-12 实测失败原因）。
-        # 编译产物 lib/ 随 git 提交，由上方 “Verify release artifacts” 断言存在，
-        # 因此发布这一步**不需要**构建。
+        # 发布工作流刻意不运行 `npm ci`，直接发布随 git 提交且已在 `ci.yml` 校验同步的
+        # `lib/` 产物；若不跳过 `prepublishOnly`，无 `node_modules` 时 `tsc` 会因缺
+        # `@types/node` 报 TS2688（2026-09-12 实测）。上方 “Verify release artifacts”
+        # 已断言产物存在，因此发布这一步不需要重新构建。
         run: npm publish --provenance --ignore-scripts
 
       - name: Create GitHub Release with changelog
