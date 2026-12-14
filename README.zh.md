@@ -291,9 +291,9 @@ src/
 
 ## 兼容性与贡献
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.2.x`**（peer 范围 `>=0.1.0-rc.6 <0.3.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`。有两点要说明白：
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`、0.3 线实测于 `0.3.0-rc.2`。有两点要说明白：
 
-- peer 范围覆盖的是 `0.2.x` 的**正式版**。按 npm 的预发布规则，预发布宿主（包括实测的 `0.2.1-rc.2`）不会落在比较器带 `0.1.0-rc.6` 预发布标识的范围内；原来的上界 `<0.2.0` 对 `0.1.7-rc.2` 也是同样的结果。`dsh plugin add` 底层是 pnpm，它**会**评估该范围：在这种宿主上打一条 unmet peer 警告，但照常安装；npm 式安装遇预发布宿主则以 `ERESOLVE` 硬失败。
+- 范围覆盖 `0.3.x` 的预发布，是因为 DSH 评估插件要求时**让预发布参与比较**（`semver.satisfies(version, range, { includePrerelease: true })`）。这比以前更要紧：**DSH 0.3 会拒绝声明范围不接受当前版本的 bundle**——报 `incompatible-version` 并跳过整个 bundle——而 `0.2.x` 只是跳过单行、profile 照常启动。所以 `<0.3.0-0` 在 `0.3.0-rc.2` 上直接让 auto mode 整个失效，而不是给一条警告。npm 式安装仍按不带该标志的规则解析同一个字符串，预发布宿主可能遇 `ERESOLVE`；`dsh plugin add`（pnpm）则打警告照装。
 - `npm run typecheck` 编译的是本仓 devDependency（`@deepseek-ai/dsh-*` 0.1.0-rc.8），不是你在跑的宿主。把它指向 `0.2.1-rc.2` 的 `.d.ts` 后，tsc 会报两类类型漂移：v3 兼容分支里的 `tool-result`（0.2.x 的 `ContentBlockMap` 已无该分支），以及 `agent/created` 监听器的返回类型。两者都只是编译期问题：该分支在 0.2.x 上不可达，监听器返回 `undefined` 也符合新签名。运行时行为不受影响。
 
 权限事实（预设 / 沙箱 / 审批策略）经两条自动探测的读取路径获取：
@@ -305,7 +305,9 @@ src/
 
 dsh `0.1.5-rc.1` 移除了 `session.events` 访问器——没有投影路径时，每个 auto-mode 回合都会在组装系统提示时报 `Cannot read properties of undefined (reading 'length')`（v0.11.2 修复）。插件运行时探测的宿主导出在 `0.2.1-rc.2` 上全部存在：`setApprovalPolicy`、`setSandboxMode`、`PermissionPresetService`（含 `current` / `set` / `derive` / `optionOf`）与服务名 `permissionPresets`。
 
-DSH session format v4（`dsh ≥ 0.1.7-alpha.1`）退役了 catch-all 的 `plugin` 消息来源标识，并拒绝所有 durable 消息槽位上的该形态。注入消息改用本插件自有的 source kind——与 v3 → v4 会话日志迁移把老记录归一到的标识一致，因此两代格式都接受，无需版本探测（v0.15.4 修复）。`0.2.x` 上的会话格式仍是 v4，没有 v5，v3 → v4 迁移也仍被接受。
+`0.3.0-rc.2` 上这些全都在：注册的会话状态从投影注册表迁入 `ctx.sessionData`，因此 `ctx.sessionProjections.stateOf(session, key)` 标为 deprecated——它仍会折叠并返回 `permissions` 状态，只是每个 key 记一条 deprecation 警告——而门所依赖的事件（`tools/pre-execute`、`approval/request`、`agent/created`）与 `systemPrompt` 服务未变。所以 `0.3.x` 支持是**声明修正**，不是代码改动：`src/` 与 `lib/` 与 0.18.0 逐字节相同。
+
+DSH session format v4（`dsh ≥ 0.1.7-alpha.1`）退役了 catch-all 的 `plugin` 消息来源标识，并拒绝所有 durable 消息槽位上的该形态。注入消息改用本插件自有的 source kind——与 v3 → v4 会话日志迁移把老记录归一到的标识一致，因此两代格式都接受，无需版本探测（v0.15.4 修复）。`0.2.x` 与 `0.3.x` 上的会话格式仍是 v4，没有 v5，v3 → v4 迁移也仍被接受。
 
 同一次格式变更还把工具结果从「用户消息包裹」改成了原生 `tool` 消息。还原用户意图时**两种形态都读**，因此你对 `ask_user_question` 的答复在两代格式上都算授权（v0.16.1 修复，在 `0.2.1-rc.2` 上仍然正确）。
 - **仅在 macOS 上验证**。已针对 macOS 文件系统、[DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 运行时与开发时使用的 DSH 版本做过测试。路径语义——包括 macOS 的 `/tmp` → `/private/tmp` 软链（由 realpath 最近祖先解析处理）与工作区路径信任——**尚未在 Linux / Windows 上验证**，deny 模式与路径匹配在这些平台上可能有差异。
