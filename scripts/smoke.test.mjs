@@ -1722,6 +1722,21 @@ test('the release SOP keeps the semver prerelease lower-bound rule (AGENTS.md + 
   }
 });
 
+test('semver stays dev-only (not in runtime dependencies or imported by src/)', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.dependencies?.semver, undefined, 'semver must NOT be a runtime dependency');
+  assert.ok(pkg.devDependencies?.semver, 'semver must stay in devDependencies for smoke tests');
+  const srcDir = new URL('../src/', import.meta.url);
+  for (const name of readdirSync(srcDir)) {
+    if (!name.endsWith('.ts')) continue;
+    const text = readFileSync(new URL(name, srcDir), 'utf8');
+    assert.ok(
+      !/\bfrom\s+['"]semver(?:\/[^'"]*)?['"]|\brequire\(\s*['"]semver(?:\/[^'"]*)?['"]\s*\)|\bimport\(\s*['"]semver(?:\/[^'"]*)?['"]\s*\)/.test(text),
+      `src/${name} must not import or require semver at runtime`,
+    );
+  }
+});
+
 console.log('privacy gate (a leak that enters history can never be taken back)');
 import { scan as scanPrivacy, targetFiles as privacyTargetFiles } from './privacy-check.mjs';
 test('the gate flags this machine’s paths, plain usernames and the hostname', () => {
