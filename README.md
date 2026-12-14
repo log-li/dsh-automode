@@ -313,6 +313,7 @@ DSH session format v4 (`dsh ≥ 0.1.7-alpha.1`) retired the catch-all `plugin` m
 
 The same format change moved tool results from a user-message wrapper to a first-class `tool` message. Both shapes are read when recovering the user's intent, so your answer to `ask_user_question` counts as an authorization on either generation (fixed in v0.16.1, still correct on `0.2.1-rc.2`).
 - **Verified on macOS only.** Tested against the macOS filesystem, the [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) runtime, and the DSH version in use at development time. Path semantics — including the macOS `/tmp` → `/private/tmp` symlink (handled by realpath-nearest-ancestor resolution) and workspace-path trust — have **not** been verified on Linux or Windows, and deny-pattern/path matching may differ there.
+- **Pull request CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `check:privacy`, `typecheck`, `build` (verifying committed `lib/` is up to date), `test`, `test:flow`, `test:pathtrust`, `test:defaults`, and `release:notes` on Ubuntu + Node 24 for every PR and push to `main`. Checks that require a local DSH install, real session history, or a live model route (`test:compose`, `test:v4`, `test:intent`, `test:e2e`) stay local.
 - **Found a bug, or an issue on another platform?** Bug reports and pull requests are welcome — open an issue or PR at [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode).
 
 ## License

@@ -109,7 +109,9 @@ npm run release:notes
 
 ## 发布
 
-推 tag 即触发 Actions：
+PR 与 `main` 推送会自动触发 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)（Node 24 + `npm ci`，运行 `check:privacy`、`typecheck`、`build` + `lib/` 同步断言、`test`、`test:flow`、`test:pathtrust`、`test:defaults`、`release:notes`；依赖本机 DSH 的 `test:compose` / `test:v4` / `test:intent` / `test:e2e` 仅本地运行）。
+
+推 tag 即触发发布 Actions：
 
 ```bash
 git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z

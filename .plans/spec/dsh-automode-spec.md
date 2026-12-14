@@ -675,7 +675,9 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 ## 发布流程（维护者，2026-09-12 起 Actions 自动化）
 
 1. **打 tag 前：CHANGELOG（双语单文件，**上半英文/下半中文两个半区，两半都要改**）该版本条目先把 `— unreleased` 改为发布日期**（发布即定稿，避免 tarball/Release notes 残留 unreleased；已发布包的快照不可改）。版本号就绪 + CHANGELOG 更新后：`git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`（push tag 即触发 `.github/workflows/release.yml`；或 `workflow_dispatch` 手动跑当前 package.json 版本）。
-2. **Actions（`release.yml`）刻意不装依赖、不跑构建/测试**——本仓 peer 依赖宿主私有包（如 `dsh-sandbox-policy` 的 `0.1.x` 只存在于 DSH 宿主内，公共 registry 只有 `0.0.x`），独立 CI 装不上。workflow 只**断言产物存在**（`lib/index.js` + `CHANGELOG.md`）→ `npm publish --provenance --ignore-scripts`（`--ignore-scripts` 跳过 `prepublishOnly` 的 `tsc`，否则缺 `@types/node` 会 TS2688；`lib/` 随 git 入库，发布不需要构建）→ 自动创建/更新 GitHub Release（notes 由 `scripts/release-notes.mjs` 抽取，双语）。
+2. **PR CI（`.github/workflows/ci.yml`）与发布（`.github/workflows/release.yml`）职责分离**：
+   - `ci.yml` 在 `pull_request`（目标 `main`）与 `push`（`main`）上用 Node 24 + `npm ci`（`package-lock.json` 锁定 `devDependencies` 与公共 npm 上的 `@deepseek-ai/*@0.1.0-rc.8`）运行自包含门禁：`check:privacy`、`typecheck`、`build` + `lib/` 同步断言（`git status --porcelain lib/` 为空）、`test`、`test:flow`、`test:pathtrust`、`test:defaults`、`release:notes`；依赖本机 DSH 宿主/会话日志/实时模型路由的 `test:compose`、`test:v4`、`test:intent`、`test:e2e` 仍在本地执行。
+   - `release.yml` 刻意不装依赖、不跑构建/测试（直接消费随 git 提交的 `lib/`）→ 只**断言产物存在**（`lib/index.js` + `CHANGELOG.md`）→ `npm publish --provenance --ignore-scripts`（`--ignore-scripts` 跳过 `prepublishOnly` 的 `tsc`，否则缺 `@types/node` 会 TS2688）→ 自动创建/更新 GitHub Release（notes 由 `scripts/release-notes.mjs` 抽取，双语）。
 3. **npm 认证 = Trusted Publishing（OIDC）**：workflow 靠 `id-token: write`，**不设** `NODE_AUTH_TOKEN`/`registry-url`（设了会退回 token 认证或 `E404`；Node 24 是 `npm ≥ 11.5.1` 的前提）。**因此质量门全在本机**：`npm run build` 后 `lib/` 入库 + `npm test` 绿 + 独立模型家族 review + 本机端到端验证（见上「E2E 门禁」）+ CHANGELOG 两半定稿。
 4. 发布前按全局规则完成 code review 后 push tag（流程见全局规则，措辞不落本公开文档）。
 5. **★ 发布后必做：issue 闭环（2026-11-04 补入 SOP）**——「发布完成」= 产物上线 **且** 对应 issue 已回复并关闭 **且** 贡献者已登记，三者缺一不算完成：
@@ -694,6 +696,11 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 7. **★ peerDependencies 扩界必过双模式 semver 门禁（v0.18.2 / issue #7）**：每次放宽 `@deepseek-ai/dsh-*` peer 范围到新 minor/major 线时，必须附带该线预发布下界分支（如 `|| >=0.3.0-alpha.1 <0.4.0-0`），并在发布前通过 `npm test`（`smoke.test.mjs` 对全部 7 个 peer 的默认 `semver.satisfies` + `{ includePrerelease: true }` 双模式断言）。
 
 ## 变更历史
+
+### 2026-12-14（CI / unreleased）：新增 PR 检查工作流 `.github/workflows/ci.yml`
+
+- **核心变更**：新增 `.github/workflows/ci.yml`（`pull_request` 目标 `main` + `push` 到 `main`，`permissions: { contents: read }`，`concurrency` 按 workflow + PR 号/ref 取消陈旧运行，Node 24 + `cache: 'npm'`），自动运行 `npm ci`、`check:privacy`、`typecheck`、`build` + `git status --porcelain lib/` 同步门禁、`test`、`test:flow`、`test:pathtrust`、`test:defaults` 与 `release:notes`；依赖本机 DSH 宿主或实时路由的 `test:compose`、`test:v4`、`test:intent`、`test:e2e` 明确排除在远程 CI 之外。同步更新 `README.md`、`README.zh.md`、`AGENTS.md` 与本 spec §发布流程。
+- **验证**：`npm run check:privacy`、`npm run typecheck`、`npm run build`、`npm test`（含隔离 `HOME=$(mktemp -d)` 下无 `~/.dsh` 的 `patch-icon.test.mjs` 36/36 全绿）、`test:flow`、`test:pathtrust`、`test:defaults`、`release:notes` 全绿。
 
 ### v0.18.2（2026-12-14）：修复 DSH `0.3.0-rc.2` 默认 semver 拒绝（issue #7）+ 固化预发布门禁
 

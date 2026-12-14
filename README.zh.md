@@ -313,6 +313,7 @@ DSH session format v4（`dsh ≥ 0.1.7-alpha.1`）退役了 catch-all 的 `plugi
 
 同一次格式变更还把工具结果从「用户消息包裹」改成了原生 `tool` 消息。还原用户意图时**两种形态都读**，因此你对 `ask_user_question` 的答复在两代格式上都算授权（v0.16.1 修复，在 `0.2.1-rc.2` 上仍然正确）。
 - **仅在 macOS 上验证**。已针对 macOS 文件系统、[DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 运行时与开发时使用的 DSH 版本做过测试。路径语义——包括 macOS 的 `/tmp` → `/private/tmp` 软链（由 realpath 最近祖先解析处理）与工作区路径信任——**尚未在 Linux / Windows 上验证**，deny 模式与路径匹配在这些平台上可能有差异。
+- **PR CI 门禁：** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 在每次 PR 与推送到 `main` 时于 Ubuntu + Node 24 上自动运行 `check:privacy`、`typecheck`、`build`（校验随仓提交的 `lib/` 未过期）、`test`、`test:flow`、`test:pathtrust`、`test:defaults` 与 `release:notes`；依赖本机 DSH 安装、真实会话历史或实时模型路由的检查（`test:compose`、`test:v4`、`test:intent`、`test:e2e`）仍在本地运行。
 - **发现 bug，或其它平台上有问题？** 欢迎提交 issue 或 PR：[github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode)。
 
 ## 许可证
