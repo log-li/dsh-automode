@@ -26,7 +26,7 @@ Status: implemented
 |---|---|
 | 代码库 | 独立实现 dsh-automode；借鉴 Nuo-cl / pi-automode 的设计模式（见「致谢与参考」） |
 | npm 名 | `dsh-automode`（无连字符） |
-| peerDeps | 精简到最少必需；`@deepseek-ai/dsh-*` 显式声明 `>=0.1.0-rc.6 <0.3.0-0`（`0.2.x` 已实测，见「版本支持声明」） |
+| peerDeps | 精简到最少必需；`@deepseek-ai/dsh-*` 显式声明 `>=0.1.0-rc.6 <0.4.0-0`（`0.2.x`、`0.3.x` 已实测，见「版本支持声明」） |
 | 语言 | TypeScript |
 | 规则体系 | deny（正则硬拒绝）+ allow（前缀 glob 白名单）+ 散文规则给分类器 |
 | 读取策略 | 只读工具默认放行，deny 列表里的敏感位置除外 |
@@ -253,12 +253,12 @@ src/
 
 ## 版本支持声明
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.2.x`**（peer 范围 `>=0.1.0-rc.6 <0.3.0-0`；`0.2.x` 的实测版本为 `0.2.1-rc.2`）。**范围只覆盖 `0.2.x` 的正式版**：按 npm 的预发布规则，预发布宿主（含 `0.2.1-rc.2`）不落在比较器带 `0.1.0-rc.6` preid 的范围里——原来的 `<0.2.0` 对 `0.1.7-rc.2` 也是同样结果，属既有语义不是本次回归；`dsh plugin add` 底层是 pnpm，**会评估**该范围并打 unmet peer 警告但照装（实测 12.4.1：`Issues with peer dependencies found` + exit 0），npm 式安装则以 `ERESOLVE` 硬失败——所以预发布宿主经 profile 可用，但会看到警告。权限事实经两条自动探测的读取路径获取：
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0`；实测 `0.2.1-rc.2`、`0.3.0-rc.2`）。**宿主的准入是拒绝式的**：`dsh ≥ 0.3` 用 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility` 判定，内部即 `semver.satisfies(runtime, range, { includePrerelease: true })`；不满足就报 `incompatible-version` 并**跳过整个 bundle**——上界落后一个主线等于插件整体不加载，而不是像 `0.2.x` 那样只少一行。`includePrerelease` 让 `0.3.x` 的 rc 落在范围内；npm 式安装仍按不带该标志的规则解析同一个字符串（预发布宿主可能 `ERESOLVE`），`dsh plugin add`（pnpm）打 unmet peer 警告但照装（实测 12.4.1：`Issues with peer dependencies found` + exit 0）。权限事实经两条自动探测的读取路径获取：
 
 | dsh 版本 | 权限读取路径 |
 |---|---|
 | `0.1.0-rc.6` – `0.1.4.x` | `session.events` 事件日志（`effectivePermissionPreset` 等） |
-| `≥ 0.1.5-rc.1`（含 `0.2.x`） | 持久的 `permissions` 会话投影（`ctx.sessionProjections.stateOf`） |
+| `≥ 0.1.5-rc.1`（含 `0.2.x`、`0.3.x`） | 持久的 `permissions` 会话状态（`0.3.x` 上仍可经 `ctx.sessionProjections.stateOf` 读到，但该方法已标 deprecated、每个 key 记一条警告；状态本体迁入 `ctx.sessionData`） |
 
 **`0.2.x` 的验证记录（2026-10-17，宿主 `0.2.1-rc.2`）**。结论：**插件运行时（`src/` / `lib/`）零改动即兼容**，本次发版只是把支持声明、兼容矩阵与补丁脚本的诊断对齐到事实。
 
@@ -270,6 +270,19 @@ src/
 | v3→v4 迁移与注入标识 | `npm run test:v4` | PASS（189 条迁移 / 10 条注入归一 / 3 次退役形态红对照） |
 | 运行时 `typeof` 探测的宿主导出 | 直接 import 宿主模块枚举导出 | `setApprovalPolicy`、`setSandboxMode`、`PermissionPresetService`（`current`/`set`/`derive`/`optionOf`）、服务名 `permissionPresets` 全在 |
 | 活体链路 | 真实回合的 `~/.dsh/auto-mode/decisions.jsonl` + 系统提示 | 审批答复器（`decision`）、pre-execute 闸门（`pre-execute-*`）、`auto-mode:allowlist` 段均在跑 |
+
+**`0.3.x` 的验证记录（2026-12-14，宿主 `0.3.0-rc.2`，Windows 桌面版）**。结论：**插件运行时（`src/` / `lib/`）零改动即兼容**，本次只动支持声明与文档——与 `0.2.x` 那一轮同形。根因是**声明面**，不是代码：`<0.3.0-0` 让宿主在启动时按上表直接跳过整个 bundle。
+
+| 检查面 | 方法 | 结果 |
+|---|---|---|
+| 安装准入（根因） | 用宿主自己的 `evaluatePluginCompatibility`（`@deepseek-ai/dsh-app-boot`，经 `app.asar` 载入）跑改前/改后 manifest，运行时版本 `0.3.0-rc.2` | 改前返回 `{"requirements":{"@deepseek-ai/dsh-agent":">=0.1.0-rc.6 <0.3.0-0"},…}`（拒绝）；改后返回 `undefined`（放行）。同一改后 manifest 对 `0.2.2-rc.5` 仍放行、对 `0.4.0` 仍拒绝 |
+| 宿主服务面 | `cordis_inspect` 的 host `Service` 目录（138 项） | `permissionPresets`（`current`/`set`/`derive`/`optionOf`）、`approval.setPolicy`、`sandboxPolicy`、`systemPrompt`、`sessions`、`sessionData` 均在；`setApprovalPolicy` / `setSandboxMode` 两个导出仍在包内 |
+| 闸门事件 | `cordis_inspect` 的 host `Event` 目录 | `tools/pre-execute`、`approval/request`、`agent/created` 签名未变 |
+| 权限读取路径 | 读 `dsh-session-projection` 实现 | `stateOf(session, key)` 仍在（deprecated，每 key 一条警告），仍返回折叠后的 `permissions` 状态 |
+| 会话格式 | 迁移链只到 `v3 → v4`（无 `v4 → v5` 包） | 仍为 v4 |
+| 活体记录 | `~/.dsh/auto-mode/decisions.jsonl` | 升级前 `boot` 记录正常（最近一条 `2026-12-14T05:58:57Z`）；升级到 `0.3.0-rc.2` 后**不再出现 `boot`**——插件没被加载 |
+
+**未做的检查**：没有在 `0.3.0-rc.2` 上跑完一整回合的活体链路（需要重启宿主并准备模型路由），因此「闸门在真实回合里照常拦停」在 `0.3.x` 上属推断（同一份 `src/`、同一组事件与服务）而非实测；补测方式：升级后在 auto-mode 会话跑一次 `/auto-status`，看 `decisions.jsonl` 是否重新出现 `boot` 与 `pre-execute-*`。
 
 **`icon` 补丁在 `0.2.x` 上的现状（2026-10-17 逐字节核对；2026-11-25 在 `0.2.2-rc.5` 复核）**：**宿主与客户端两个半边都仍需补丁**。`0.2.1-rc.2` 的 `dsh-permission-presets` 原生产物里既没有 `icon: z.string()`，也没有 `optionOf()` 的 `icon` 透传；客户端产物仍写死内置三档 glyph（无 `optionGlyph`、无 `option.icon`）。`0.2.2-rc.5` 的宿主半边形状不变（锚点仍命中），**客户端 `lib/client.js` 改为 minify 产物**，可读源码锚点全部失配 ⇒ 已按新形态补第二套锚点（见「目标实现」第 5 条）。
 
@@ -284,7 +297,7 @@ src/
 - **命名依据**：v4 迁移对非第一方插件名（`auto-mode` 不在其 `RENAMED_PRODUCERS` / `RELEASED_SAME_NAME_PRODUCERS` 表内）的兜底正是 `` `plugin:${plugin}` ``。
 - 唯一副作用：老宿主 trajectory 的来源标签由「Plugin · auto-mode」变为「Plugin:auto-mode」（纯呈现，不影响判定与投递）。
 
-- **`≥ 0.3.0` 未验证**：peer 上界停在 `<0.3.0-0`（同时排除 `0.3.0` 的预发布）；只有对新内核实测通过后才应再上调。
+- **`≥ 0.4.0` 未验证**：peer 上界为 `<0.4.0-0`；`0.3.x` 已实测（`0.3.0-rc.2`，见上表）。只有对新内核实测通过后才应再上调——宿主是拒绝式的，上界落后一个主线就等于插件整体停摆，不是少一行。
 - 不升 major 的理由：单次兼容修复对使用者零行为变化；1.0.0 的时机由 dsh 内核 stable 驱动，不由单次兼容修复驱动。
 
 ## 已知问题 / 待办

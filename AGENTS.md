@@ -11,8 +11,10 @@ DSH 生态插件：**自主审批（auto mode）**——确定性频带 + pre-ex
 - **host 半边插件，无 client 半边**：`package.json` 的 `dsh.bundle.patch: ./cordis.patch.yml` 挂载自身，
   加入 profile 的 `dsh.profile.bundles` 即生效。**同一入口只能有一条注册路径**——bundle 路径与
   `cordis.patch.yml` 里手写 `insert` 不得同时存在（`duplicate loader entry id` 会启动即崩）。
-- **peer 范围**：`@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.3.0-0`。`0.2.x` 已实测（`0.2.1-rc.2`）；
-  **`≥0.3.0` 未验证**——只有对新内核实测通过后才上调（见 spec §版本支持声明）。
+- **peer 范围**：`@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0`。`0.2.x` 已实测（`0.2.1-rc.2`），
+  `0.3.x` 已实测（`0.3.0-rc.2`）。**`≥0.4.0` 未验证**——只有对新内核实测通过后才上调（见 spec §版本支持声明）。
+  宿主对 bundle 的要求是**拒绝式**：范围不接受运行版本时，DSH 3 会报 `incompatible-version` 并跳过整个 bundle，
+  所以上界落后一个主线 = 插件整个不加载，而不是少一行。
 - **权限事实双探测**：`0.1.0-rc.6–0.1.4.x` 读会话事件日志，`≥0.1.5-rc.1` 读会话权限投影；
   兼容层用 namespace-import + 运行时 `typeof` 探测，**不在模块加载期假定宿主导出存在**
   （宿主移除 legacy 导出会直接拖垮整个 plugin tree）。
