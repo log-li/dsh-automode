@@ -1738,59 +1738,99 @@ test('semver stays dev-only (not in runtime dependencies or imported by src/)', 
 });
 
 console.log('permission presets & UI catalog refresh (issue #8)');
-test('cordis.patch.yml restates built-in presets without overriding name/description', () => {
-  const patchText = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8');
-  const permStart = patchText.indexOf('- id: permission');
-  assert.ok(permStart >= 0, 'cordis.patch.yml must patch id: permission');
-  const permSection = patchText.slice(permStart);
+import { PermissionPresetService } from '@deepseek-ai/dsh-permission-presets';
 
-  // Extract each preset block under `presets:` by 6-space indentation.
-  const presets = new Map();
-  let currentKey = null;
-  for (const line of permSection.split('\n')) {
-    const keyMatch = /^      ([a-z0-9-]+):\s*$/.exec(line);
-    if (keyMatch) {
-      currentKey = keyMatch[1];
-      presets.set(currentKey, {});
-      continue;
-    }
-    if (currentKey !== null) {
-      const fieldMatch = /^        ([a-zA-Z0-9_]+):\s*(.*)$/.exec(line);
-      if (fieldMatch) {
-        presets.get(currentKey)[fieldMatch[1]] = fieldMatch[2].trim();
-      } else if (line.trim() !== '' && !line.trim().startsWith('#')) {
-        currentKey = null;
+/** Minimal indentation-agnostic YAML mapping parser for the `- id: permission` block. */
+function parseYamlSection(text) {
+  const lines = text.split(/\r?\n/);
+  const stripComment = (line) => {
+    let quote = null;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quote) {
+        if (ch === '\\' && quote === '"') i += 1;
+        else if (ch === quote) quote = null;
+      } else if (ch === '\'' || ch === '"') {
+        quote = ch;
+      } else if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
+        return line.slice(0, i);
       }
     }
+    return line;
+  };
+  const unquote = (raw) => {
+    const s = raw.trim();
+    if (s.length >= 2 && s[0] === '\'' && s[s.length - 1] === '\'') {
+      return s.slice(1, -1).replace(/''/g, '\'');
+    }
+    if (s.length >= 2 && s[0] === '"' && s[s.length - 1] === '"') {
+      return s.slice(1, -1).replace(/\\(.)/g, '$1');
+    }
+    return s;
+  };
+  const root = {};
+  const stack = [{ indent: -1, obj: root }];
+  for (const rawLine of lines) {
+    const clean = stripComment(rawLine);
+    if (!clean.trim()) continue;
+    const match = /^(\s*)(?:-\s+)?([A-Za-z0-9_-]+):\s*(.*)$/.exec(clean);
+    if (!match) continue;
+    const indent = match[1].length + (clean.trimStart().startsWith('- ') ? 2 : 0);
+    const key = match[2];
+    const val = match[3].trim();
+    while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
+    const parent = stack[stack.length - 1].obj;
+    if (val === '') {
+      const child = {};
+      parent[key] = child;
+      stack.push({ indent, obj: child });
+    } else {
+      parent[key] = unquote(val);
+    }
   }
+  return root;
+}
 
-  // DSH's client UI only applies localized labels (e.g. 仅可查看 / 工作区内修改 /
-  // 完全权限, Read Only / Workspace Write / Full access) when `name` is omitted
-  // (option.name === option.value) or matches the English default. Hardcoding
-  // `只读` / `请求批准` / `完全放开` renamed the built-in trio across locales.
+test('cordis.patch.yml restates built-in presets without overriding name/description', () => {
+  const patchText = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8');
+  const permMatch = /^-\s+id:\s+permission\s*$/m.exec(patchText);
+  assert.ok(permMatch, 'cordis.patch.yml must patch id: permission');
+  const afterPerm = patchText.slice(permMatch.index);
+  const nextPatch = /\n-\s+(?:id:|insert:)/.exec(afterPerm.slice(permMatch[0].length));
+  const permSection = nextPatch ? afterPerm.slice(0, permMatch[0].length + nextPatch.index) : afterPerm;
+
+  const parsed = parseYamlSection(permSection);
+  const parsedConfig = PermissionPresetService.Config(parsed.config);
+  const presets = parsedConfig.presets;
+  assert.ok(presets && typeof presets === 'object', 'permission patch must define config.presets');
+
+  // DSH's client UI only applies localized labels when `name` is omitted
+  // (option.name === option.value) or matches the English default.
   const expectedBuiltins = [
     ['read-only', 'read-only', 'ask'],
     ['workspace-write', 'workspace-write', 'ask'],
     ['danger-full-access', 'danger-full-access', 'never'],
   ];
   for (const [key, sandbox, approval] of expectedBuiltins) {
-    const spec = presets.get(key);
+    const spec = presets[key];
     assert.ok(spec, `cordis.patch.yml must restate built-in preset ${key}`);
     assert.equal(spec.sandbox, sandbox, `${key}.sandbox must match stock DSH`);
     assert.equal(spec.approval, approval, `${key}.approval must match stock DSH`);
     assert.equal(spec.name, undefined, `${key} must omit name so DSH i18n labels apply`);
     assert.equal(spec.description, undefined, `${key} must omit description to match stock dsh-base`);
   }
-  for (const legacyLabel of ['只读', '请求批准', '完全放开']) {
-    assert.ok(!permSection.includes(legacyLabel), `cordis.patch.yml must not hardcode renamed built-in label "${legacyLabel}"`);
-  }
 
-  const autoSpec = presets.get('auto-mode');
+  const autoSpec = presets['auto-mode'];
   assert.ok(autoSpec, 'cordis.patch.yml must define auto-mode preset');
   assert.equal(autoSpec.sandbox, 'workspace-write');
   assert.equal(autoSpec.approval, 'ask');
   assert.equal(autoSpec.name, 'Auto mode');
-  assert.ok(autoSpec.icon, 'auto-mode preset must keep its icon declaration');
+  assert.ok(
+    typeof autoSpec.description === 'string' && autoSpec.description.length > 0 && /^[\x20-\x7E]+$/.test(autoSpec.description),
+    'auto-mode description must be a non-empty ASCII English sentence so non-Chinese locales do not show Chinese',
+  );
+  assert.ok(typeof parsed.config?.presets?.['auto-mode']?.icon === 'string' && parsed.config.presets['auto-mode'].icon.length > 0,
+    'auto-mode preset must keep its icon declaration');
 });
 
 test('apply notifies permission-presets/catalog-changed when permissionPresets mounts', () => {

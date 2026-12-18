@@ -5,11 +5,11 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 ## [Unreleased]
 
 ### Fixed
-- **Built-in DSH permission modes keep their native localized names and descriptions.** Restating `read-only`, `workspace-write`, and `danger-full-access` in the bundle patch with hardcoded Chinese `name` and `description` strings bypassed DSH's client localization and renamed the three built-in modes across all UI locales. Those fields are now omitted (matching `dsh-base`), so DSH renders its own localized labels alongside **Auto mode**.
-- **Live `dsh web` (HMR) refreshes the permission picker when auto mode is enabled or installed.** The plugin now notifies connected UI clients when the permission preset service mounts with `auto-mode`. Disabling the plugin — as well as any change on DSH Desktop or non-HMR profiles — still requires reloading or restarting the DSH UI because DSH unloads the plugin before reloading the permission service without re-emitting the catalog change event.
+- **Built-in DSH permission modes keep their native localized names.** Installing the plugin no longer renames the three built-in permission modes (`Read Only`, `Workspace Write`, `Full access` / `仅可查看`, `工作区内修改`, `完全权限`); **Auto mode** now appears alongside DSH's own labels with an English description.
+- **`dsh web` with HMR refreshes the permission picker immediately on install or enable.** Disabling the plugin — as well as installing, enabling, or disabling on DSH Desktop or non-HMR profiles — still requires reloading the page or restarting the DSH UI.
 
 ### Thanks
-- @kuchaguangjie for reporting the renamed built-in permission modes and UI reload behavior ([issue #8](https://github.com/log-li/dsh-automode/issues/8)).
+- @kuchaguangjie for reporting the renamed built-in permission modes and UI restart behavior ([issue #8](https://github.com/log-li/dsh-automode/issues/8)).
 
 ## [0.18.2] — 2026-12-14
 
@@ -180,8 +180,8 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 ## [Unreleased]
 
 ### 修复
-- **保留 DSH 内置权限模式的原生多语言名称与描述。** 此前 bundle patch 在重述 `read-only`、`workspace-write`、`danger-full-access` 时硬编码了中文 `name` 与 `description`，绕过了 DSH 客户端的本地化映射，导致原有三个模式在所有语言下被重命名。现移除这三个预设的 `name` 与 `description`（与 `dsh-base` 保持一致），使 **Auto mode** 与 DSH 原有权限名称并存。
-- **在开启 HMR 的 `dsh web` 中安装/启用后可实时刷新权限选择器。** 本插件在挂载时主动通知已连接的界面刷新权限目录。禁用插件（以及在 DSH 桌面端或未开启 HMR 的 profile 上做任何变更）仍需刷新页面或重启 DSH 界面，因为宿主会先卸载本插件再重载权限服务，且不会补发目录变更通知。
+- **保留 DSH 内置权限模式的原生多语言名称。** 安装插件后不再重命名 DSH 原有的三个权限模式，**Auto mode**（英文描述）现在与 DSH 原有本地化名称（如 `仅可查看` / `工作区内修改` / `完全权限`）并列显示。
+- **启用 HMR 的 `dsh web` 在安装或启用插件后会立即刷新权限选择器。** 禁用插件，以及在 DSH 桌面端或未启用 HMR 的 profile 上执行安装、启用或禁用，仍需刷新页面或重启 DSH 界面。
 
 ### 致谢
 - @kuchaguangjie 报告安装后内置权限模式被重命名及界面需重启的问题（[issue #8](https://github.com/log-li/dsh-automode/issues/8)）。

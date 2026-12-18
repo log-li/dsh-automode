@@ -112,7 +112,7 @@
         sandbox: workspace-write
         approval: ask
         name: Auto mode
-        description: 确定性规则 + 两阶段分类器自动决定；危险或故障时 fail-closed。
+        description: Automatic approval via deterministic rules and a two-stage classifier; fails closed on danger or error.
         # Inner glyph path (drawn inside the shared shield outline by the DSH
         # permission picker); requires the dsh-permission-preset-icon patch.
         icon: 'M9.15 3.4L5.85 8.55H7.95L7.05 12.6L10.45 7.25H8.25L9.15 3.4Z'

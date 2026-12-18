@@ -51,9 +51,11 @@ From a local checkout:
 dsh plugin add ./path/to/dsh-automode
 ```
 
-Restart the DSH UI (`dsh web` or Desktop app) after installing, enabling, or disabling. The permission picker (bottom-left of the chat box) will show **Auto mode** alongside read-only / workspace-write / danger-full-access (preserving DSH's own built-in labels and localization).
+When the plugin is active, the permission picker (bottom-left of the chat box) shows **Auto mode** alongside read-only / workspace-write / danger-full-access, preserving DSH's own built-in labels and localization.
 
-> **Why a UI restart or reload may be needed:** On DSH Desktop (packed runtime) and non-HMR profiles, plugin changes always require restarting DSH (`restart-required`). Even in `dsh web` with HMR active, DSH's `dsh-permission-presets` service does not emit `permission-presets/catalog-changed` when `presets` config changes via `cordis.patch.yml`: installing/enabling this plugin emits that signal so an open `dsh web` tab refreshes automatically, whereas **disabling** stops the plugin before `dsh-permission-presets` reloads, so the picker keeps showing **Auto mode** until you reload the page or restart DSH.
+**When a UI restart or reload is needed:**
+- **DSH Desktop / non-HMR profiles** (or CLI installs/removals against a non-HMR host): installing, enabling, and disabling all require restarting DSH.
+- **`dsh web` with HMR active**: installing or enabling refreshes open UI tabs automatically, while **disabling** still requires reloading the page or restarting `dsh web` (DSH unloads the plugin before reloading its permission presets without notifying the browser).
 
 ### Optional: the ⚡ glyph in the permission picker
 

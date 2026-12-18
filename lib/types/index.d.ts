@@ -13,6 +13,11 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import '@deepseek-ai/dsh-commands';
+declare module '@deepseek-ai/cordis' {
+    interface Events {
+        'permission-presets/catalog-changed'(): void;
+    }
+}
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { Session } from '@deepseek-ai/dsh-session';
 import { Config } from './config.js';

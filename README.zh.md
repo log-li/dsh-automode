@@ -51,9 +51,11 @@ dsh plugin add @log.li/dsh-automode
 dsh plugin add ./path/to/dsh-automode
 ```
 
-安装、启用或禁用后请重启 DSH 界面（`dsh web` 或桌面端）。权限选择器（聊天框左下角）会显示 **Auto mode**，与 read-only / workspace-write / danger-full-access 并列，并保留 DSH 原有的多语言名称。
+插件启用后，权限选择器（聊天框左下角）会显示 **Auto mode**，与 read-only / workspace-write / danger-full-access 并列，并保留 DSH 原有的多语言名称。
 
-> **为什么需要重启或刷新界面：** 在 DSH 桌面端（打包运行时）与未开启 HMR 的 profile 上，插件变更本身就需要重启 DSH（`restart-required`）。即便在开启了 HMR 的 `dsh web` 中，DSH 的 `dsh-permission-presets` 在通过 `cordis.patch.yml` 重载 `presets` 配置时也不会自动发出 `permission-presets/catalog-changed`：安装/启用本插件时会主动发出该信号让已打开的 `dsh web` 页面自动刷新，但**禁用**时宿主会先停用本插件再重载 `dsh-permission-presets`，因此已打开界面仍会保留旧列表，直到刷新页面或重启 DSH。
+**何时需要重启或刷新界面：**
+- **DSH 桌面端 / 未开启 HMR 的 profile**（或针对非 HMR 宿主的 CLI 增删）：安装、启用与禁用都需要重启 DSH。
+- **开启了 HMR 的 `dsh web`**：安装或启用时已打开的网页会自动刷新；**禁用**时仍需刷新页面或重启 `dsh web`（DSH 会先停用本插件再重载权限预设，且不会自动通知浏览器）。
 
 ### 可选：权限选择器里的 ⚡ 图标
 

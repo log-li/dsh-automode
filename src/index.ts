@@ -13,6 +13,13 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import '@deepseek-ai/dsh-commands';
+
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    // Emitted by dsh-permission-presets >= 0.3; safe no-op on 0.1/0.2 hosts.
+    'permission-presets/catalog-changed'(): void;
+  }
+}
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { Session } from '@deepseek-ai/dsh-session';
@@ -588,10 +595,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
   // refreshes without a browser reload. Disabling still requires a UI reload or
   // restart because DSH stops this bundle before reloading `permissionPresets`.
   ctx.inject(['permissionPresets'], (scope) => {
-    const emitter = scope as unknown as { emit?: (event: string) => void };
-    if (typeof emitter.emit === 'function') {
-      emitter.emit('permission-presets/catalog-changed');
-    }
+    scope.emit('permission-presets/catalog-changed');
   });
 
   // --- 6. Boot log ---

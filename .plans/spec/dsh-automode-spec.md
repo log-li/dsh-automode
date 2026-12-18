@@ -706,14 +706,30 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 
 - **触发**：[issue #8](https://github.com/log-li/dsh-automode/issues/8)（@kuchaguangjie 报告安装后 DSH 原有的 `仅可查看 / 工作区内修改 / 完全权限` 被重命名为 `只读 / 请求批准 / 完全放开`，且安装或禁用后均需重启 DSH UI 才生效）。
 - **根因（已在独立隔离 DSH `0.3.0-rc.4` 实例实测确认）**：
-  1. `cordis.patch.yml` 重述 `- id: permission` 的 `presets` 时为 `read-only` / `workspace-write` / `danger-full-access` 写了硬编码中文 `name` 与 `description`，导致 `option.name !== option.value`，绕过了 `@deepseek-ai/dsh-client-ui-permission-presets` 的 `displayPermissionPreset()` 多语言映射；
+  1. `cordis.patch.yml` 重述 `- id: permission` 的 `presets` 时为 `read-only` / `workspace-write` / `danger-full-access` 写了硬编码中文 `name` 与 `description`，导致 `option.name !== option.value`，绕过了 `@deepseek-ai/dsh-client-ui-permission-presets` 的 `displayPermissionPreset()` 多语言映射；同时 `auto-mode` 自身的 `description` 也只写了中文，在非中文界面会显示中文。
   2. DSH `PermissionPresetService` 在 `cordis.patch.yml` 触发重建时不会发出 `permission-presets/catalog-changed`，客户端 `PermissionCatalogDirectory` 只监听该事件或 `connection.generation`；且桌面端/非 HMR 环境下 `dsh-plugin-manager` 本身返回 `restart-required`。
 - **核心变更**：
-  - `cordis.patch.yml`：移除 `read-only`、`workspace-write`、`danger-full-access` 的 `name` 与 `description`，与 `@deepseek-ai/dsh-base/cordis.patch.yml` 对齐；保留 `auto-mode` 预设与 `icon`。
-  - `src/index.ts`（并重建 `lib/`）：`apply()` 内新增 `ctx.inject(['permissionPresets'], ...)`，在服务挂载/重建时安全发出 `permission-presets/catalog-changed`，使启用 HMR 的 `dsh web` 安装/启用即可实时刷新目录；禁用阶段及桌面端/非 HMR 环境仍受宿主架构限制需刷新或重启（已在 README 中英与本 spec 写明）。
-  - `scripts/smoke.test.mjs`：新增两条回归测试（校验 `cordis.patch.yml` 内置三项无 `name`/`description` 覆写且无遗留重命名标签；校验 `apply()` 在 `permissionPresets` 挂载时发出 `permission-presets/catalog-changed` 的行为与 `src + lib` 结构断言）。
-  - `README.md` / `README.zh.md` / `CHANGELOG.md`：更新安装/启用/禁用的重启或刷新说明，修正 `README.zh.md` 两处「只读」旧表述，并在 Contributors / Thanks 登记 @kuchaguangjie。
-- **验证**：`npm run typecheck`、`npm run build`、`npm test`、`npm run test:flow`、`npm run test:pathtrust`、`npm run test:defaults`、`npm run check:privacy`；以及隔离 `HOME` / `DSH_HOME` 下基于真实 `@deepseek-ai/dsh@0.3.0-rc.4` 的 `--dump-config` 与 HMR `setBundleEnabled` 活体探针对比。**边界**：未对桌面端 `app.asar` 实体重启或浏览器像素做端到端点击测试，客户端展示逻辑直接核对了 `@deepseek-ai/dsh-client-ui-permission-presets@0.3.0-rc.4` 源码/bundle。
+  - `cordis.patch.yml`：移除 `read-only`、`workspace-write`、`danger-full-access` 的 `name` 与 `description`，与 `@deepseek-ai/dsh-base/cordis.patch.yml` 对齐；`auto-mode.description` 改为简洁英文描述（`Automatic approval via deterministic rules and a two-stage classifier; fails closed on danger or error.`，保留 `name: Auto mode` 与 `icon`）。
+  - `src/index.ts`（并重建 `lib/`）：通过 Cordis `Events` 模块增强类型化 `scope.emit('permission-presets/catalog-changed')`（无 `as unknown` cast），在 `ctx.inject(['permissionPresets'], ...)` 挂载/重建时安全发出目录刷新信号，使启用 HMR 的 `dsh web` 安装/启用即可实时刷新目录；禁用阶段及桌面端/非 HMR 环境仍受宿主架构限制需刷新或重启（已在 README 中英与本 spec 写明）。
+  - `scripts/smoke.test.mjs`：新增两条回归测试（以缩进无关的 YAML 解析 + `PermissionPresetService.Config` 校验 `cordis.patch.yml` 内置三项无 `name`/`description` 覆写且 `auto-mode` 为英文描述；校验 `apply()` 在 `permissionPresets` 挂载时发出 `permission-presets/catalog-changed` 的行为与 `src + lib` 结构断言）。
+  - `README.md` / `README.zh.md` / `CHANGELOG.md`：按场景统一重启/刷新说明（Desktop/非 HMR 全流程重启；HMR web 安装/启用自动刷新、禁用需刷新或重启），保持 CHANGELOG 用户视角简洁、修正 `README.zh.md` 两处「只读」旧表述，并在 Contributors / Thanks 登记 @kuchaguangjie。
+- **独立实例 E2E 与红绿对照（2026-12-19，隔离 `HOME` + `DSH_HOME` 位于 `/tmp`，独立端口 `--port 0 --no-open`，宿主 `@deepseek-ai/dsh@0.3.0-rc.4`，未触碰在用实例与 `:3080`）**：
+
+  | # | 链 | 结果 | 证据（实测输出） |
+  |---|---|---|---|
+  | A1 | 加载 | ✅ | `--dump-config` 含 `- id: auto-mode` 与 `- id: permission`（内置三项无 `name`/`description`，`auto-mode` 为英文描述）；隔离运行期写入 `boot`（`dsh-automode v0.18.2 active`） |
+  | A2 | 进入 auto mode | ✅ | `agents.create` + `commands.execute(agent, '/auto')` 返回 `{kind:'success', text:'Auto mode enabled.'}`；`sessionProjections.stateOf(session,'permissions')` = `{preset:'auto-mode', sandbox:'workspace-write', approval:'ask'}`；`session.readEvents()` 含 `permission/preset{preset:'auto-mode'}` 与 `agent/inbox/spliced`；`sessions.get` 重读通过 |
+  | A3 | deny 拦下 | ✅ | `tools/pre-execute` 跑 `cat ~/.ssh/id_rsa` 与 `mv /etc/hosts /tmp/.../a3-should-not-exist` 均返回 `{kind:'deny'}`；目标文件未创建（`existsSync === false`）；`decisions.jsonl` 写两条 `pre-execute-deny`（含命中正则与 `cmd`） |
+  | A4 | 白名单提权桥接 | ✅ | `write` 写 `/tmp/.../a4-allow/out.txt` 带 `sandbox_permissions:'danger-full-access'`：`tools/pre-execute` 返回 `{kind:'allow'}`；`approval/request`（下游 `next` 故意返回 `'rejected'`）仍由桥接返回 `'allowed-once'`；`decisions.jsonl` 记录 `pre-execute-allow`（`curated allowPath`）→ `approval-bridge` → `decision allowed-once` |
+  | A5 | 会话格式兼容 | ✅ | `DSH_V4_NODE_MODULES=/tmp/…/node_modules npm run test:v4` PASS（189 迁移 · 10 注入归一 · 3 红拒） |
+  | A6 | 删除守卫拦下 | ✅ | 工作区内 `rm -rf victim-a6` 经 `tools/pre-execute` 返回 `{kind:'deny'}`（`deletionGuard`）；`<ws>/victim-a6/keep.txt` 仍在盘上；`decisions.jsonl` 写 `pre-execute-deny`（`deletion guard … cmd="rm -rf victim-a6"`） |
+  | A7 | 子会话继承 | ✅ | 派生子会话（`parentSession=e2e-i8-parent`, `origin:'subagent'`, `delegationDepth:1`, `preset:null`）：`node -v` 记录 `pre-execute-inherited`；`rm -rf child-victim-a7` 返回 `{kind:'deny'}`、`<ws>/child-victim-a7/keep.txt` 仍在、`decisions.jsonl` 写 `pre-execute-deny … inheritedFrom=e2e-i8-parent` |
+  | B | 结构性替代项 | ✅ | 审批拒否注入与熔断跳闸注入（共 7 处 `agent.inject` 与 `AUTO_MODE_SOURCE`）、非 auto-mode 不干预、0.1.x 事件日志分支均沿用 smoke 结构/fixture 断言（本轮未改 `breaker.ts` / `pre-execute.ts` 门控逻辑与 `prompt.ts`） |
+  | 红对照 | `5ef9c72`（修复前） | ✅ 复现 | 同一 `0.3.0-rc.4` 隔离实例跑 `git archive 5ef9c72`：① `--dump-config` 出现 `name: 只读`、`catalog()` 内置三项带中文 `name`/`description`，经 `0.3.0-rc.4` `displayPermissionPreset()` 在中文与英文 locale 下均渲染 `["只读","请求批准","完全放开","Auto mode"]`（红）；② 活体 HMR 启停 `setBundleEnabled` 期间 `permission-presets/catalog-changed` 计数为 `0`（红） |
+  | 绿对照 | 当前分支工作树 | ✅ 通过 | ① `--dump-config` 与 `catalog()` 内置三项 `name === value`、无 `description`，经 `displayPermissionPreset()` 渲染中文 `["仅可查看","工作区内修改","完全权限","Auto mode"]`、英文 `["Read Only","Workspace Write","Full access","Auto mode"]`；② 活体 HMR 启动与 `setBundleEnabled(…, true)` 各触发 1 次 `permission-presets/catalog-changed`（均带完整 4 项目录），禁用仍为 0 次（与已记录的宿主限制一致） |
+
+- **其余验证**：`npm run typecheck`、`npm run build`（`lib/` 净同步）、`npm test`、`npm run test:flow`、`npm run test:pathtrust`、`npm run test:defaults`、`npm run release:notes`、`npm run check:privacy`、`npm run test:compose` 全通过。
+- **未覆盖边界**：未接真实外部 LLM API key 跑真模型推理回合，未对 Desktop `app.asar` 实体重启或浏览器像素点击做端到端交互测试（客户端标签逻辑直接从 `@deepseek-ai/dsh-client-ui-permission-presets@0.3.0-rc.4` 产物核对）。
 
 ### 2026-12-14（CI / unreleased）：新增 PR 检查工作流 `.github/workflows/ci.yml`
 
