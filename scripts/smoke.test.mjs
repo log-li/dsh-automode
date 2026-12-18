@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { findAllowRule, findDenyRule, isAllowlisted, patternMatches } from '../lib/rules.js';
 import { parseVerdict, renderTranscript, renderUserIntent, restoreToolCallArgs, actionSummaryOf, parseFastFilterDigit } from '../lib/classifier.js';
 import { buildSystemPrompt, buildUserMessage, promptInputOf } from '../lib/prompt.js';
-import { isAuto, writeAutoMode, ALLOWLIST_SENTENCE } from '../lib/index.js';
+import { isAuto, writeAutoMode, ALLOWLIST_SENTENCE, apply } from '../lib/index.js';
 import { AUTO_MODE_SOURCE, RETIRED_PLUGIN_KIND } from '../lib/sources.js';
 import { Breaker } from '../lib/breaker.js';
 import { VerdictCache, hashString } from '../lib/cache.js';
@@ -1734,6 +1734,94 @@ test('semver stays dev-only (not in runtime dependencies or imported by src/)', 
       !/\bfrom\s+['"]semver(?:\/[^'"]*)?['"]|\brequire\(\s*['"]semver(?:\/[^'"]*)?['"]\s*\)|\bimport\(\s*['"]semver(?:\/[^'"]*)?['"]\s*\)/.test(text),
       `src/${name} must not import or require semver at runtime`,
     );
+  }
+});
+
+console.log('permission presets & UI catalog refresh (issue #8)');
+test('cordis.patch.yml restates built-in presets without overriding name/description', () => {
+  const patchText = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8');
+  const permStart = patchText.indexOf('- id: permission');
+  assert.ok(permStart >= 0, 'cordis.patch.yml must patch id: permission');
+  const permSection = patchText.slice(permStart);
+
+  // Extract each preset block under `presets:` by 6-space indentation.
+  const presets = new Map();
+  let currentKey = null;
+  for (const line of permSection.split('\n')) {
+    const keyMatch = /^      ([a-z0-9-]+):\s*$/.exec(line);
+    if (keyMatch) {
+      currentKey = keyMatch[1];
+      presets.set(currentKey, {});
+      continue;
+    }
+    if (currentKey !== null) {
+      const fieldMatch = /^        ([a-zA-Z0-9_]+):\s*(.*)$/.exec(line);
+      if (fieldMatch) {
+        presets.get(currentKey)[fieldMatch[1]] = fieldMatch[2].trim();
+      } else if (line.trim() !== '' && !line.trim().startsWith('#')) {
+        currentKey = null;
+      }
+    }
+  }
+
+  // DSH's client UI only applies localized labels (e.g. 仅可查看 / 工作区内修改 /
+  // 完全权限, Read Only / Workspace Write / Full access) when `name` is omitted
+  // (option.name === option.value) or matches the English default. Hardcoding
+  // `只读` / `请求批准` / `完全放开` renamed the built-in trio across locales.
+  const expectedBuiltins = [
+    ['read-only', 'read-only', 'ask'],
+    ['workspace-write', 'workspace-write', 'ask'],
+    ['danger-full-access', 'danger-full-access', 'never'],
+  ];
+  for (const [key, sandbox, approval] of expectedBuiltins) {
+    const spec = presets.get(key);
+    assert.ok(spec, `cordis.patch.yml must restate built-in preset ${key}`);
+    assert.equal(spec.sandbox, sandbox, `${key}.sandbox must match stock DSH`);
+    assert.equal(spec.approval, approval, `${key}.approval must match stock DSH`);
+    assert.equal(spec.name, undefined, `${key} must omit name so DSH i18n labels apply`);
+    assert.equal(spec.description, undefined, `${key} must omit description to match stock dsh-base`);
+  }
+  for (const legacyLabel of ['只读', '请求批准', '完全放开']) {
+    assert.ok(!permSection.includes(legacyLabel), `cordis.patch.yml must not hardcode renamed built-in label "${legacyLabel}"`);
+  }
+
+  const autoSpec = presets.get('auto-mode');
+  assert.ok(autoSpec, 'cordis.patch.yml must define auto-mode preset');
+  assert.equal(autoSpec.sandbox, 'workspace-write');
+  assert.equal(autoSpec.approval, 'ask');
+  assert.equal(autoSpec.name, 'Auto mode');
+  assert.ok(autoSpec.icon, 'auto-mode preset must keep its icon declaration');
+});
+
+test('apply notifies permission-presets/catalog-changed when permissionPresets mounts', () => {
+  const emitted = [];
+  const tempHome = mkdtempSync(join(tmpdir(), 'am-catalog-'));
+  const prevHome = process.env.HOME;
+  process.env.HOME = tempHome;
+  try {
+    const fakeCtx = {
+      logger: () => ({ info() {}, warn() {} }),
+      on() { return () => {}; },
+      inject(deps, cb) {
+        if (Array.isArray(deps) && deps.includes('permissionPresets')) {
+          cb({
+            emit(event) {
+              emitted.push(event);
+            },
+          });
+        }
+      },
+      get() { return undefined; },
+    };
+    apply(fakeCtx, {});
+    assert.deepEqual(emitted, ['permission-presets/catalog-changed']);
+  } finally {
+    process.env.HOME = prevHome;
+    rmSync(tempHome, { recursive: true, force: true });
+  }
+  for (const rel of ['../src/index.ts', '../lib/index.js']) {
+    const text = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.match(text, /permission-presets\/catalog-changed/, `${rel} must emit catalog-changed`);
   }
 });
 

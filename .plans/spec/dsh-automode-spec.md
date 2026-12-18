@@ -125,6 +125,11 @@ src/
 - **解析不到祖先时留痕（v0.18.0 复核后补）**：委派会话但父会话解析不到（父已释放 / 会话存储不可用 / 深度用尽）时，判定同「不受管辖」（保持历史行为），但会写一条 `pre-execute-coverage-unresolved`（每会话一次）——不允许「覆盖静默消失」，否则一个陈旧父 id 就能让闸门盲掉且无痕。
 - 继承判定**每次调用现场计算**（祖先投影是内存读；只有子会话才触发会话查找），并对「首次被继承覆盖」的会话写一条 `pre-execute-inherited` 审计事件，使「这个子会话到底受不受管辖」可以事后复盘。
 
+#### 权限预设注册与 UI 刷新（issue #8）
+- **为什么必须重述内置三项**：`dsh-permission-presets` 没有通用第三方预设注册 API（`registerAuto` 只服务宿主内置 `auto` 实验档），而 DSH 的 patch 引擎（`dsh-app-boot` `applyPatches`）会**整块替换**目标行的 `config` 而不是深合并 `presets`，因此 `cordis.patch.yml` 的 `- id: permission` 必须连同内置 `read-only` / `workspace-write` / `danger-full-access` 一起写全。
+- **为什么不能给内置三项写 `name` / `description`**：`dsh-base` 对内置三项刻意省略 `name` 与 `description`，使 `PermissionPresetService.optionOf()` 输出 `option.name === option.value`；`dsh-client-ui-permission-presets` 的 `displayPermissionPreset()` 仅在 `name === value || name === DEFAULT_PRESET_LABELS[key]` 时走各语言本地化字典（中文 `仅可查看` / `工作区内修改` / `完全权限`，英文 `Read Only` / `Workspace Write` / `Full access` 等）。此前硬编码中文 `name`（`只读` / `请求批准` / `完全放开`）导致所有语言 UI 的内置预设全部被改名。
+- **安装 / 禁用后 UI 刷新边界**：① 桌面端（打包 worker，`hmr.hasEsmCache() === false`）与未启用 HMR 的 profile 本身就报 `restart-required`，必须重启。② 即便在启用 HMR 的 `dsh web` 里，`PermissionPresetService` 在 `cordis.patch.yml` 重载 `presets` 时也不会发 `permission-presets/catalog-changed`（仅 `registerAuto` 发），而客户端 `PermissionCatalogDirectory` 只监听该事件或 `connection.generation`。本插件在 `apply()` 中通过 `ctx.inject(['permissionPresets'], ...)` 补发 `permission-presets/catalog-changed`，使 `dsh web` 安装/启用时可实时刷新；但**禁用**时宿主会先停用并销毁本插件再重载 `id: permission`，此时已无插件代码存活，因此禁用与非 HMR 场景仍需刷新页面或重启 DSH UI（宿主侧限制）。
+
 #### 权限预设图标
 - `cordis.patch.yml` 的 `presets.auto-mode` 声明 `icon`（内层 SVG path `d`，bolt）；是否渲染取决于 DSH 是否支持消费预设 `icon`（原生 DSH 硬编码 glyph 映射、会静默忽略；本机 DSH 经 `dsh-permission-preset-icon.mjs` 补丁支持）。图标纯外观，不渲染时行为不变。
 - **⚠️ schemastery 坑**：`dsh-permission-presets` 的 config schema 用 schemastery（非 zod），其 `Schema` **没有 `.optional()`**（只有 `.required()`/`.default()`），且 `z.object` 字段**默认可选**——补丁必须写 `icon: z.string()`，写 `.optional()` 会让 `static Config = z.object(...)` 在模块加载时抛错，拖垮整个 plugin tree。
@@ -696,6 +701,19 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 7. **★ peerDependencies 扩界必过双模式 semver 门禁（v0.18.2 / issue #7）**：每次放宽 `@deepseek-ai/dsh-*` peer 范围到新 minor/major 线时，必须附带该线预发布下界分支（如 `|| >=0.3.0-alpha.1 <0.4.0-0`），并在发布前通过 `npm test`（`smoke.test.mjs` 对全部 7 个 peer 的默认 `semver.satisfies` + `{ includePrerelease: true }` 双模式断言）。
 
 ## 变更历史
+
+### 2026-12-19（unreleased / issue #8）：保留内置权限模式原生名称 + 安装/启用实时刷新目录
+
+- **触发**：[issue #8](https://github.com/log-li/dsh-automode/issues/8)（@kuchaguangjie 报告安装后 DSH 原有的 `仅可查看 / 工作区内修改 / 完全权限` 被重命名为 `只读 / 请求批准 / 完全放开`，且安装或禁用后均需重启 DSH UI 才生效）。
+- **根因（已在独立隔离 DSH `0.3.0-rc.4` 实例实测确认）**：
+  1. `cordis.patch.yml` 重述 `- id: permission` 的 `presets` 时为 `read-only` / `workspace-write` / `danger-full-access` 写了硬编码中文 `name` 与 `description`，导致 `option.name !== option.value`，绕过了 `@deepseek-ai/dsh-client-ui-permission-presets` 的 `displayPermissionPreset()` 多语言映射；
+  2. DSH `PermissionPresetService` 在 `cordis.patch.yml` 触发重建时不会发出 `permission-presets/catalog-changed`，客户端 `PermissionCatalogDirectory` 只监听该事件或 `connection.generation`；且桌面端/非 HMR 环境下 `dsh-plugin-manager` 本身返回 `restart-required`。
+- **核心变更**：
+  - `cordis.patch.yml`：移除 `read-only`、`workspace-write`、`danger-full-access` 的 `name` 与 `description`，与 `@deepseek-ai/dsh-base/cordis.patch.yml` 对齐；保留 `auto-mode` 预设与 `icon`。
+  - `src/index.ts`（并重建 `lib/`）：`apply()` 内新增 `ctx.inject(['permissionPresets'], ...)`，在服务挂载/重建时安全发出 `permission-presets/catalog-changed`，使启用 HMR 的 `dsh web` 安装/启用即可实时刷新目录；禁用阶段及桌面端/非 HMR 环境仍受宿主架构限制需刷新或重启（已在 README 中英与本 spec 写明）。
+  - `scripts/smoke.test.mjs`：新增两条回归测试（校验 `cordis.patch.yml` 内置三项无 `name`/`description` 覆写且无遗留重命名标签；校验 `apply()` 在 `permissionPresets` 挂载时发出 `permission-presets/catalog-changed` 的行为与 `src + lib` 结构断言）。
+  - `README.md` / `README.zh.md` / `CHANGELOG.md`：更新安装/启用/禁用的重启或刷新说明，修正 `README.zh.md` 两处「只读」旧表述，并在 Contributors / Thanks 登记 @kuchaguangjie。
+- **验证**：`npm run typecheck`、`npm run build`、`npm test`、`npm run test:flow`、`npm run test:pathtrust`、`npm run test:defaults`、`npm run check:privacy`；以及隔离 `HOME` / `DSH_HOME` 下基于真实 `@deepseek-ai/dsh@0.3.0-rc.4` 的 `--dump-config` 与 HMR `setBundleEnabled` 活体探针对比。**边界**：未对桌面端 `app.asar` 实体重启或浏览器像素做端到端点击测试，客户端展示逻辑直接核对了 `@deepseek-ai/dsh-client-ui-permission-presets@0.3.0-rc.4` 源码/bundle。
 
 ### 2026-12-14（CI / unreleased）：新增 PR 检查工作流 `.github/workflows/ci.yml`
 

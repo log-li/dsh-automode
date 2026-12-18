@@ -90,25 +90,24 @@
           allow: ['$defaults']
           environment: ['$defaults']
 
-# Permission row restatement: the built-in presets plus auto-mode.
+# Permission row restatement: DSH replaces the targeted row's whole `config`
+# rather than deep-merging `presets`, so the built-in trio must be restated
+# alongside `auto-mode`. Keep their `name` and `description` omitted (matching
+# `@deepseek-ai/dsh-base`) so `option.name === option.value` and DSH's own
+# client i18n labels (e.g. `仅可查看` / `工作区内修改` / `完全权限` or
+# `Read Only` / `Workspace Write` / `Full access`) stay intact.
 - id: permission
   config:
     presets:
       read-only:
         sandbox: read-only
         approval: ask
-        name: 只读
-        description: 只能读，任何写入都需要审批。
       workspace-write:
         sandbox: workspace-write
         approval: ask
-        name: 请求批准
-        description: 工作区内可写；工作区外的操作请求人工审批。
       danger-full-access:
         sandbox: danger-full-access
         approval: never
-        name: 完全放开
-        description: 全放行，不弹审批。
       auto-mode:
         sandbox: workspace-write
         approval: ask

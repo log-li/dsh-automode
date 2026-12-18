@@ -23,7 +23,7 @@ dsh-automode 是护栏插件，介于 agent 与 harness 之间，在**每次工�
 - 🧠 **省成本的两阶段分类器** —— 约 1 token 的粗筛预判，仅命中项进入结构化复审；相同动作 5 分钟内复用判决缓存。
 - 🔁 **熔断器 + 人工兜底** —— 连续 3 次（或累计 20 次）DENY 暂停自动模式并转人工；一次人工决定即恢复并清零。
 - 📜 **完整审计轨迹** —— 每次 allow / deny / bridge 决定都追加到 `~/.dsh/auto-mode/decisions.jsonl`。
-- 🔌 **原生预设** —— 权限选择器一键开启或 `/auto`；与只读 / workspace-write / danger-full-access 并存。
+- 🔌 **原生预设** —— 权限选择器一键开启或 `/auto`；与 read-only / workspace-write / danger-full-access 并存。
 
 > ⚠️ **它不是沙箱**。插件运行在 [DSH](https://github.com/deepseek-ai/deepseek-harness) 进程内，蓄意恶意的插件可以做你用户账户能做的任何事。它用于降低不安全的自主工具使用，而不是 OS 安全边界。
 
@@ -51,7 +51,9 @@ dsh plugin add @log.li/dsh-automode
 dsh plugin add ./path/to/dsh-automode
 ```
 
-安装后重启 `dsh web`。权限选择器（聊天框左下角）会显示 **Auto mode**，与只读 / workspace-write / danger-full-access 并列。
+安装、启用或禁用后请重启 DSH 界面（`dsh web` 或桌面端）。权限选择器（聊天框左下角）会显示 **Auto mode**，与 read-only / workspace-write / danger-full-access 并列，并保留 DSH 原有的多语言名称。
+
+> **为什么需要重启或刷新界面：** 在 DSH 桌面端（打包运行时）与未开启 HMR 的 profile 上，插件变更本身就需要重启 DSH（`restart-required`）。即便在开启了 HMR 的 `dsh web` 中，DSH 的 `dsh-permission-presets` 在通过 `cordis.patch.yml` 重载 `presets` 配置时也不会自动发出 `permission-presets/catalog-changed`：安装/启用本插件时会主动发出该信号让已打开的 `dsh web` 页面自动刷新，但**禁用**时宿主会先停用本插件再重载 `dsh-permission-presets`，因此已打开界面仍会保留旧列表，直到刷新页面或重启 DSH。
 
 ### 可选：权限选择器里的 ⚡ 图标
 
@@ -186,7 +188,7 @@ pre-execute 门拦截**所有**工具调用（包括工作区沙箱内、本来�
 
 ### 权限预设图标
 
-`auto-mode` 预设默认在权限选择器里显示 ⚡ 图标。想换 logo，就覆盖**预设**上的 `icon`（`cordis.patch.yml` 的 `permission` 行，不是 `auto-mode` 自身配置）——一个画在盾牌轮廓内的 SVG 路径：
+`auto-mode` 预设默认在权限选择器里显示 ⚡ 图标。想换 logo，就覆盖**预设**上的 `icon`（`cordis.patch.yml` 的 `permission` 行，不是 `auto-mode` 自身配置）——一个画在盾牌轮廓内的 SVG 路径。由于 DSH 会整体替换目标行的 `config` 而不是合并 `presets`，自定义时请保留三个内置预设（只保留 `sandbox` 与 `approval`——不要写 `name`/`description`，以免覆盖 DSH 自己的多语言名称）再写 `auto-mode`：
 
 ```yaml
 - id: permission
@@ -272,6 +274,7 @@ node scripts/audit.mjs --fail-on-pairs --limit 500  # 存在矛盾对即 exit 1�
 | @kuhaku9527 | 🐛 bug 报告 + 根因分析（[issue #4](https://github.com/log-li/dsh-automode/issues/4)） |
 | @Vertudo | 🐛🔧 DSH 0.3 peer 范围诊断与修复（[issue #5](https://github.com/log-li/dsh-automode/issues/5)、[PR #6](https://github.com/log-li/dsh-automode/pull/6)） |
 | @GooDAnDReaDY | 🐛 bug 报告（[issue #3](https://github.com/log-li/dsh-automode/issues/3)、[issue #7](https://github.com/log-li/dsh-automode/issues/7)） |
+| @kuchaguangjie | 🐛 bug 报告（[issue #8](https://github.com/log-li/dsh-automode/issues/8)） |
 
 当 auto 模式激活时，插件会"影子化"审批策略的系统提示，让模型看到 "auto" 而不是 "ask"。这告诉模型：工具拒绝来自自动化审查者，而非人类。模型会相应调整重试策略（尝试更小/更安全动作，而不是问用户）。
 

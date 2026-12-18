@@ -51,7 +51,9 @@ From a local checkout:
 dsh plugin add ./path/to/dsh-automode
 ```
 
-Restart `dsh web` after installing. The permission picker (bottom-left of the chat box) will show **Auto mode** alongside read-only / workspace-write / danger-full-access.
+Restart the DSH UI (`dsh web` or Desktop app) after installing, enabling, or disabling. The permission picker (bottom-left of the chat box) will show **Auto mode** alongside read-only / workspace-write / danger-full-access (preserving DSH's own built-in labels and localization).
+
+> **Why a UI restart or reload may be needed:** On DSH Desktop (packed runtime) and non-HMR profiles, plugin changes always require restarting DSH (`restart-required`). Even in `dsh web` with HMR active, DSH's `dsh-permission-presets` service does not emit `permission-presets/catalog-changed` when `presets` config changes via `cordis.patch.yml`: installing/enabling this plugin emits that signal so an open `dsh web` tab refreshes automatically, whereas **disabling** stops the plugin before `dsh-permission-presets` reloads, so the picker keeps showing **Auto mode** until you reload the page or restart DSH.
 
 ### Optional: the ⚡ glyph in the permission picker
 
@@ -186,7 +188,7 @@ Every **auto-mode** session also receives this knowledge as a system-prompt sect
 
 ### Permission preset icon
 
-The `auto-mode` preset ships a bolt glyph in the permission picker. Set your own logo by overriding `icon` on the **preset** (the `permission` row of `cordis.patch.yml`, not `auto-mode`'s config) — an SVG path drawn inside the shield outline:
+The `auto-mode` preset ships a bolt glyph in the permission picker. Set your own logo by overriding `icon` on the **preset** (the `permission` row of `cordis.patch.yml`, not `auto-mode`'s config) — an SVG path drawn inside the shield outline. Because DSH replaces the targeted row's whole `config` instead of merging `presets`, keep the three built-in presets (with `sandbox` and `approval` only — omit `name`/`description` so DSH's own localization stays intact) alongside `auto-mode`:
 
 ```yaml
 - id: permission
@@ -272,6 +274,7 @@ Thanks to everyone who contributed to @log.li/dsh-automode:
 | @kuhaku9527 | 🐛 bug report + root-cause analysis ([issue #4](https://github.com/log-li/dsh-automode/issues/4)) |
 | @Vertudo | 🐛🔧 DSH 0.3 peer-range diagnosis & fix ([issue #5](https://github.com/log-li/dsh-automode/issues/5), [PR #6](https://github.com/log-li/dsh-automode/pull/6)) |
 | @GooDAnDReaDY | 🐛 bug reports ([issue #3](https://github.com/log-li/dsh-automode/issues/3), [issue #7](https://github.com/log-li/dsh-automode/issues/7)) |
+| @kuchaguangjie | 🐛 bug report ([issue #8](https://github.com/log-li/dsh-automode/issues/8)) |
 
 When auto mode is active, the plugin shadows the approval-policy system prompt so the model sees "auto" instead of "ask". This tells the model that tool rejections come from the automated reviewer, not from a human. The model adjusts its retry strategy accordingly (try a smaller/safer action instead of asking the user).
 

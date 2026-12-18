@@ -582,7 +582,19 @@ export function apply(ctx: Context, rawConfig: unknown): void {
     });
   });
 
-  // --- 5. Boot log ---
+  // --- 5. Permission catalog refresh (dsh >= 0.3 live UI on install/enable) ---
+  // When HMR mounts or reloads `permissionPresets` with `auto-mode` in its
+  // config, notify connected UI clients so `PermissionCatalogDirectory`
+  // refreshes without a browser reload. Disabling still requires a UI reload or
+  // restart because DSH stops this bundle before reloading `permissionPresets`.
+  ctx.inject(['permissionPresets'], (scope) => {
+    const emitter = scope as unknown as { emit?: (event: string) => void };
+    if (typeof emitter.emit === 'function') {
+      emitter.emit('permission-presets/catalog-changed');
+    }
+  });
+
+  // --- 6. Boot log ---
   appendDecision({ event: 'boot', tool: '-', detail: `dsh-automode v${PKG_VERSION} active (failClosed=${config.failClosed}, preExecute=${config.preExecuteGate})` });
   logger.info(`dsh-automode v${PKG_VERSION} active (failClosed=${config.failClosed}, preExecute=${config.preExecuteGate})`);
 }
