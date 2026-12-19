@@ -2,7 +2,7 @@
 
 All notable changes to **@log.li/dsh-automode** since the previous release (0.12.0).
 
-## [Unreleased]
+## [0.18.3] — 2026-12-19
 
 ### Fixed
 - **Built-in DSH permission modes keep their native localized names.** Installing the plugin no longer renames the three built-in permission modes (`Read Only`, `Workspace Write`, `Full access` / `仅可查看`, `工作区内修改`, `完全权限`); **Auto mode** now appears alongside DSH's own labels with an English description.
@@ -177,7 +177,7 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 
 **@log.li/dsh-automode** 自上次发布（0.12.0）以来的全部变更。
 
-## [Unreleased]
+## [0.18.3] — 2026-12-19
 
 ### 修复
 - **保留 DSH 内置权限模式的原生多语言名称。** 安装插件后不再重命名 DSH 原有的三个权限模式，**Auto mode**（英文描述）现在与 DSH 原有本地化名称（如 `仅可查看` / `工作区内修改` / `完全权限`）并列显示。

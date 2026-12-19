@@ -702,7 +702,7 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 
 ## 变更历史
 
-### 2026-12-19（unreleased / issue #8）：保留内置权限模式原生名称 + 安装/启用实时刷新目录
+### v0.18.3（2026-12-19，issue #8）：保留内置权限模式原生名称 + 安装/启用实时刷新目录
 
 - **触发**：[issue #8](https://github.com/log-li/dsh-automode/issues/8)（@kuchaguangjie 报告安装后 DSH 原有的 `仅可查看 / 工作区内修改 / 完全权限` 被重命名为 `只读 / 请求批准 / 完全放开`，且安装或禁用后均需重启 DSH UI 才生效）。
 - **根因（已在独立隔离 DSH `0.3.0-rc.4` 实例实测确认）**：
