@@ -1,0 +1,121 @@
+name: dsh-alpha-canary
+
+# Periodic compatibility canary for upcoming @deepseek-ai/dsh releases.
+#
+# State / de-duplication: the single tracking issue labelled `dsh-canary` is
+# the only state store (HTML marker `<!-- dsh-canary-state: {...} -->` in its
+# body). No status file is committed to main, so git history stays clean.
+# GitHub Actions Cache is intentionally NOT used for state: it expires after
+# 7 days of misses and is isolated per branch/ref, so it can silently forget a
+# reported version and cause repeated issues.
+#
+# External automation trigger requirement: this workflow MUST authenticate
+# with the default GITHUB_TOKEN (github-actions[bot]). Do NOT switch to an
+# owner PAT — external bot automations do not wake on issues/comments authored
+# by the repository owner's own account.
+#
+# Compatibility gate is default semver.satisfies (no includePrerelease);
+# includePrerelease results are diagnostic only. A normal (non-legacy) install
+# of aligned dependencies is required for a compatible verdict.
+#
+# Untrusted strings (npm version, release notes, command output) never enter a
+# shell command by interpolation: they travel through env vars, files, and
+# child_process array args in .github/scripts/dsh-alpha-canary.mjs.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      target_tag:
+        description: 'npm dist-tag to probe (ignored when target_version is set)'
+        type: choice
+        options: [alpha, next]
+        default: alpha
+      target_version:
+        description: 'Optional explicit @deepseek-ai/dsh version, e.g. 0.4.0-alpha.1'
+        type: string
+        required: false
+      dry_run:
+        description: 'Run diagnostics and job summary only; do not create or edit any issue'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.target_tag || 'alpha' }}-${{ inputs.target_version || 'scheduled' }}
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install baseline dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Detect target version
+        id: detect
+        env:
+          TARGET_TAG: ${{ inputs.target_tag || 'alpha' }}
+          TARGET_VERSION: ${{ inputs.target_version || '' }}
+        run: node .github/scripts/dsh-alpha-canary.mjs detect --tag "$TARGET_TAG" --version-input "$TARGET_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Dual-mode peerDependencies check
+        id: peer
+        continue-on-error: true
+        env:
+          TARGET_VERSION: ${{ steps.detect.outputs.version }}
+          OUT: ${{ runner.temp }}/canary-peer.json
+        run: node .github/scripts/dsh-alpha-canary.mjs peer --version "$TARGET_VERSION" --out "$OUT"
+
+      - name: Install target in isolated sandbox
+        id: install
+        continue-on-error: true
+        env:
+          TARGET_VERSION: ${{ steps.detect.outputs.version }}
+          SANDBOX: ${{ runner.temp }}/dsh-canary-sandbox
+          OUT: ${{ runner.temp }}/canary-install.json
+        run: node .github/scripts/dsh-alpha-canary.mjs install --version "$TARGET_VERSION" --dir "$SANDBOX" --out "$OUT"
+
+      - name: Verify typecheck, build, tests, and minimal host load
+        id: verify
+        continue-on-error: true
+        env:
+          SANDBOX: ${{ runner.temp }}/dsh-canary-sandbox
+          OUT: ${{ runner.temp }}/canary-verify.json
+        run: node .github/scripts/dsh-alpha-canary.mjs verify --dir "$SANDBOX" --out "$OUT"
+
+      - name: Summarize and sync tracking issue
+        if: ${{ always() && steps.detect.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_VERSION: ${{ steps.detect.outputs.version }}
+          TARGET_TAG: ${{ steps.detect.outputs.tag }}
+          PEER: ${{ runner.temp }}/canary-peer.json
+          INSTALL: ${{ runner.temp }}/canary-install.json
+          VERIFY: ${{ runner.temp }}/canary-verify.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          node .github/scripts/dsh-alpha-canary.mjs report \
+            --version "$TARGET_VERSION" \
+            --tag "$TARGET_TAG" \
+            --peer "$PEER" \
+            --install "$INSTALL" \
+            --verify "$VERIFY" \
+            --run-url "$RUN_URL" \
+            --dry-run "$DRY_RUN" \
+            --out "${RUNNER_TEMP}/canary-body.md"

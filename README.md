@@ -321,6 +321,14 @@ The same format change moved tool results from a user-message wrapper to a first
 - **Pull request CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `check:privacy`, `typecheck`, `build` (verifying committed `lib/` is up to date), `test`, `test:flow`, `test:pathtrust`, `test:defaults`, and `release:notes` on Ubuntu + Node 24 for every PR and push to `main`. Checks that require a local DSH install, real session history, or a live model route (`test:compose`, `test:v4`, `test:intent`, `test:e2e`) stay local.
 - **Found a bug, or an issue on another platform?** Bug reports and pull requests are welcome — open an issue or PR at [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode).
 
+## DSH alpha canary
+
+[`.github/workflows/dsh-alpha-canary.yml`](.github/workflows/dsh-alpha-canary.yml) probes the `alpha` dist-tag of `@deepseek-ai/dsh` every 6 hours (and on manual `workflow_dispatch`). It runs a dual-mode `semver.satisfies` peer check (default mode is the gate; `includePrerelease` is diagnostic) plus isolated `typecheck`, `build`, unit/flow/path-trust/defaults checks, and a minimal Cordis host load probe. A compatible verdict requires a normal install of aligned dependencies and passing verification steps.
+
+An incompatible version creates or updates **one** open tracking issue labelled `dsh-canary` (deduped via an HTML state marker in the issue body; no status file is committed to `main`). A closed tracking issue is never edited or reused: if a human closes the issue, a later failing version opens a new one, while the exact already-closed failure is not recreated. Recovery to compatible status updates that open issue's marker and title and adds one note, but never closes the issue — closing stays a human decision. The workflow uses the default `GITHUB_TOKEN` (`github-actions[bot]`), so external bot automations wake on the issue without an owner PAT.
+
+Manual dispatch inputs: `target_tag` (`alpha` or `next`), optional `target_version` (explicit version overriding the tag), and `dry_run` (diagnostics and job summary only, no issue writes).
+
 ## License
 
 [MIT](./LICENSE)
