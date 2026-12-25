@@ -26,7 +26,7 @@ Status: implemented
 |---|---|
 | 代码库 | 独立实现 dsh-automode；借鉴 Nuo-cl / pi-automode 的设计模式（见「致谢与参考」） |
 | npm 名 | `dsh-automode`（无连字符） |
-| peerDeps | 精简到最少必需；`@deepseek-ai/dsh-*` 显式声明 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`（`0.2.x`、`0.3.x` 已实测，见「版本支持声明」） |
+| peerDeps | 精简到最少必需；`@deepseek-ai/dsh-*` 显式声明 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`（`0.2.x`、`0.3.x` 已实测，`0.4.0-alpha.1` 隔离沙箱已验，见「版本支持声明」） |
 | 语言 | TypeScript |
 | 规则体系 | deny（正则硬拒绝）+ allow（前缀 glob 白名单）+ 散文规则给分类器 |
 | 读取策略 | 只读工具默认放行，deny 列表里的敏感位置除外 |
@@ -258,11 +258,11 @@ src/
 
 ## 版本支持声明
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`；实测 `0.2.1-rc.2`、`0.3.0-rc.1`（macOS CLI）、`0.3.0-rc.2`（Windows 桌面版与兼容校验））。**宿主的准入是拒绝式的**：`dsh ≥ 0.3` 用 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility` 判定，内部即 `semver.satisfies(runtime, range, { includePrerelease: true })`；不满足就报 `incompatible-version` 并**跳过整个 bundle**——上界落后一个主线等于插件整体不加载，而不是像 `0.2.x` 那样只少一行。同时在**不带 `{ includePrerelease: true }` 的默认 `node-semver`** 下，只写 `>=0.1.0-rc.6 <0.4.0-0` 仍会拒绝 `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2`（因为比较集里没有任何 `[0,3,0]-*` 预发布项）；追加 `|| >=0.3.0-alpha.1 <0.4.0-0` 后，`0.3.x` 预发布在默认 `semver` 解析与 `{ includePrerelease: true }` 下**双模式均通过**（`0.2.x` 的预发布如 `0.2.2-rc.5` 仍依赖 `{ includePrerelease: true }`）；`dsh plugin add`（pnpm）在无预发布比较项的旧版本线上打 unmet peer 警告但照装（实测 12.4.1：`Issues with peer dependencies found` + exit 0）。
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.4.x`（0.4 线草稿，预备 `0.4.0-rc.1`）**（7 条 `@deepseek-ai/dsh-*` peer 范围 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`；`@deepseek-ai/cordis` 为 `^4.0.1 || >=4.2.2-alpha.1 <5`，`@deepseek-ai/schemastery` 为 `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`；实测 `0.2.1-rc.2`、`0.3.0-rc.1`（macOS CLI）、`0.3.0-rc.2`（Windows 桌面版与兼容校验）、`0.4.0-alpha.1`（隔离沙箱，见下表））。**宿主的准入是拒绝式的**：`dsh ≥ 0.3` 用 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility` 判定，内部即 `semver.satisfies(runtime, range, { includePrerelease: true })`；不满足就报 `incompatible-version` 并**跳过整个 bundle**——上界落后一个主线等于插件整体不加载，而不是像 `0.2.x` 那样只少一行。同时在**不带 `{ includePrerelease: true }` 的默认 `node-semver`** 下，只写 `>=0.1.0-rc.6 <0.4.0-0` 会拒绝 `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2`，追加 `|| >=0.3.0-alpha.1 <0.4.0-0` 后仍会拒绝 `0.4.0-alpha.1` / `0.4.0-rc.1` / `0.4.0`（比较集里没有任何 `[0,4,0]-*` 预发布项）；继续追加 `|| >=0.4.0-alpha.1 <0.5.0-0` 后，两条线在默认 `semver` 解析与 `{ includePrerelease: true }` 下**双模式均通过**，且 `0.5.0-alpha.1` 在双模式下仍被拒绝（`0.2.x` 的预发布如 `0.2.2-rc.5` 仍依赖 `{ includePrerelease: true }`）；`dsh plugin add`（pnpm）在无预发布比较项的旧版本线上打 unmet peer 警告但照装（实测 12.4.1：`Issues with peer dependencies found` + exit 0）。
 
 **永久兼容/校验门禁规则（v0.18.2 / issue #7 固化）**：
-1. 每次把 `@deepseek-ai/dsh-*` `peerDependencies` 放宽到新的 minor/major 版本线（如 `0.3.x`、`0.4.x`）时，**必须显式追加该版本线自身的预发布下界分支**（如 `|| >=0.3.0-alpha.1 <0.4.0-0`），不能只靠上界 `<0.4.0-0`。
-2. `npm test`（`scripts/smoke.test.mjs` peer-range 门禁）对 `package.json` 中全部 7 个 `@deepseek-ai/dsh-*` peer 执行**双模式核验**：默认 `semver.satisfies(version, range)`（不带 `includePrerelease`）须通过目标线预发布与正式版（`0.1.0-rc.6`、`0.2.0`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0`），`{ includePrerelease: true }` 须同时通过 `0.2.2-rc.5`，且两种模式都必须拒绝下一主/次线（`0.4.0-rc.1`、`0.4.0`）。
+1. 每次把 `@deepseek-ai/dsh-*` `peerDependencies` 放宽到新的 minor/major 版本线（如 `0.3.x`、`0.4.x`）时，**必须显式追加该版本线自身的预发布下界分支**（如 `|| >=0.3.0-alpha.1 <0.4.0-0`、`|| >=0.4.0-alpha.1 <0.5.0-0`），不能只靠上界 `<0.4.0-0` / `<0.5.0-0`；随宿主核心依赖变动的 `@deepseek-ai/cordis` / `@deepseek-ai/schemastery` 同样补预发布分支。
+2. `npm test`（`scripts/smoke.test.mjs` peer-range 门禁）对 `package.json` 中全部 7 个 `@deepseek-ai/dsh-*` peer 执行**双模式核验**：默认 `semver.satisfies(version, range)`（不带 `includePrerelease`）须通过目标线预发布与正式版（`0.1.0-rc.6`、`0.2.0`、`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0-rc.1`、`0.4.0`），`{ includePrerelease: true }` 须同时通过 `0.2.2-rc.5`，且两种模式都必须拒绝下一主/次线（`0.5.0-alpha.1`、`0.5.0`）；`cordis` / `schemastery` 另有对应断言。
 
 权限事实经两条自动探测的读取路径获取：
 
@@ -306,7 +306,16 @@ src/
 | 会话格式与意图窗口 | `DSH_V4_NODE_MODULES=<0.3.0-rc.1 modules>` 跑 `npm run test:v4` 与 `npm run test:intent` | `test:v4` PASS（189 迁移 / 10 注入 / 3 红拒）；`test:intent` PASS（绿 5/5、红对照 0/5） |
 | 图标补丁（`0.3.0-rc.1`） | `npm run test:patch`（含 `0.3.0-rc.1` 真机产物副本 + `--dry-run` 校验） | **40/40 通过**：新增 `minified bundle (0.3.0-rc.1+)` 形态适配 `permissionGlyph(value, surface)` |
 
-**仍未覆盖的边界**：隔离实例探针未接真实 LLM 路由，因此分类器真实大模型端到端回合未在 `0.3.0-rc.1` 上重跑（`systemPrompt.assemble` 在无 `deployment:persona-prefix` 的 `{{model}}` 变量时跳过，由 `smoke` 与 `test:pathtrust` 覆盖）。
+**`0.4.0-alpha.1` 的隔离沙箱验证（草稿 `feat/dsh-0.4-compat`，关联 issue #10）**：仅离线沙箱，非真实 DSH web 宿主；结论是**声明 + 编译层全部打通，真实宿主端到端待验**。
+
+| 检查面 | 方法 | 结果 |
+|---|---|---|
+| 正常依赖安装 | 沙箱 devDependencies 对齐 7 条 `dsh-*@0.4.0-alpha.1`、`cordis@~4.2.2-alpha.3`、`schemastery@~3.20.2-alpha.3`、`cosmokit@~1.10.2-alpha.3`，普通 `npm install --ignore-scripts`（不加 `--legacy-peer-deps`） | PASS，无 `ERESOLVE`；全部 peer 在默认 `semver.satisfies` 与 `{ includePrerelease: true }` 下均为 true |
+| 编译与构建 | `npm run typecheck`、`npm run build` | PASS（改前 11 条 `ContentBlockMap` 错误 + 1 条 `agent/created` 返回类型错误全部清零） |
+| 单测与流程 | `npm test`、`test:flow`、`test:pathtrust`、`test:defaults`、`check:privacy`、`release:notes` | 全绿（含全部 150 条 smoke、41 条补丁自测与双版本信封回归） |
+| 最小 Cordis 宿主加载 | Cordis `4.2.2-alpha.3` `Context.plugin(lib/index.js)` + `inst.dispose()` | 注册 `tools/pre-execute`、`approval/request`、`agent/created`，clean dispose，exit 0 |
+
+**仍未覆盖的边界**：`0.4.0-alpha.1` 的真实 DSH web 宿主端到端（bundle 准入、投影读取、闸门/审批桥接、`/auto`、真实模型回合）未跑；隔离实例探针未接真实 LLM 路由，因此分类器真实大模型端到端回合未在 `0.3.0-rc.1` 上重跑（`systemPrompt.assemble` 在无 `deployment:persona-prefix` 的 `{{model}}` 变量时跳过，由 `smoke` 与 `test:pathtrust` 覆盖）。
 
 **`icon` 补丁在 `0.2.x` / `0.3.x` 上的现状（2026-10-17 逐字节核对；2026-11-25 在 `0.2.2-rc.5` 复核；2026-12-14 在 `0.3.0-rc.1` 复核）**：**宿主与客户端两个半边都仍需补丁**。`0.2.1-rc.2` 的 `dsh-permission-presets` 原生产物里既没有 `icon: z.string()`，也没有 `optionOf()` 的 `icon` 透传；客户端产物仍写死内置 glyph。`0.2.2-rc.5` 的宿主半边形状不变（锚点仍命中），**客户端 `lib/client.js` 改为 minify 产物**；`0.3.0-rc.1` 在 minify 形态基础上为 `permissionGlyph` 新增 `surface` 参数（`menu` / `trigger`），已补第三套锚点（见「目标实现」第 5 条）。
 
@@ -321,7 +330,7 @@ src/
 - **命名依据**：v4 迁移对非第一方插件名（`auto-mode` 不在其 `RENAMED_PRODUCERS` / `RELEASED_SAME_NAME_PRODUCERS` 表内）的兜底正是 `` `plugin:${plugin}` ``。
 - 唯一副作用：老宿主 trajectory 的来源标签由「Plugin · auto-mode」变为「Plugin:auto-mode」（纯呈现，不影响判定与投递）。
 
-- **`≥ 0.4.0` 未验证**：peer 范围为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`；`0.3.x` 已实测（`0.3.0-rc.1` / `0.3.0-rc.2`，见上表）。只有对新内核实测通过后才应再上调，且上调时必须按本节门禁规则显式补新版本线的预发布下界分支——宿主是拒绝式的，上界落后一个主线就等于插件整体停摆，不是少一行。
+- **`0.4.x` 为隔离沙箱草稿，真实 web 宿主未验证**：peer 范围已覆盖 `0.4.0-alpha.1` 及即将发布的 `0.4.0-rc.*` / `0.4.x`，但活体验证仍停在 `0.3.0-rc.1` / `0.3.0-rc.2`。合并与发版前需在真实 DSH `0.4.0-alpha.1` / `0.4.0-rc.1` web 宿主上完成端到端确认（加载、投影读取、闸门与审批桥接、`/auto`、真实回合），届时再上调 README 的验证声明。
 - 不升 major 的理由：单次兼容修复对使用者零行为变化；1.0.0 的时机由 dsh 内核 stable 驱动，不由单次兼容修复驱动。
 
 ## 已知问题 / 待办
@@ -698,9 +707,18 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
    `npm test` 会断言 README 中英不含被取代的政策措辞、且都写明「用户是最终决断者 / 硬底线 /
    double-check 流程」，并断言 **CHANGELOG 当前版本段**不含被取代的底线句。
    教训：**能被测试卡住的，就不要靠记忆**；发布流程必须有一道「文档描述 == 当前行为」的机械关卡。
-7. **★ peerDependencies 扩界必过双模式 semver 门禁（v0.18.2 / issue #7）**：每次放宽 `@deepseek-ai/dsh-*` peer 范围到新 minor/major 线时，必须附带该线预发布下界分支（如 `|| >=0.3.0-alpha.1 <0.4.0-0`），并在发布前通过 `npm test`（`smoke.test.mjs` 对全部 7 个 peer 的默认 `semver.satisfies` + `{ includePrerelease: true }` 双模式断言）。
+7. **★ peerDependencies 扩界必过双模式 semver 门禁（v0.18.2 / issue #7）**：每次放宽 `@deepseek-ai/dsh-*` peer 范围到新 minor/major 线时，必须附带该线预发布下界分支（如 `|| >=0.3.0-alpha.1 <0.4.0-0`、`|| >=0.4.0-alpha.1 <0.5.0-0`），并在发布前通过 `npm test`（`smoke.test.mjs` 对全部 7 个 peer + `cordis` / `schemastery` 的默认 `semver.satisfies` + `{ includePrerelease: true }` 双模式断言）。
 
 ## 变更历史
+
+### 未发布草稿（`feat/dsh-0.4-compat`，关联 issue #10）：适配 `@deepseek-ai/dsh@0.4.0-alpha.1`，兼顾 0.3.x 双兼容
+
+- **根因**：`0.4.0-alpha.1` 从 `ContentBlockMap` 移除 `tool-result`、移除 `effectivePermissionPreset` / `effectiveSandboxMode` / `effectiveApprovalPolicy` 导出，并把 `agent/created` 监听器签名收紧为 `undefined | Promise<undefined>`；同时 7 条 `dsh-*` peer 上界 `<0.4.0-0` 会令宿主拒绝整个 bundle，cordis / schemastery 的核心依赖也升级到预发布线。
+- **改动**：
+  - `src/classifier.ts`：本地声明 legacy `tool-result` 块并经 `unknown` 安全收窄，保留 0.3.x 双信封读取与全部判定逻辑；`src/index.ts`：`agent/created` 监听器末尾显式 `return undefined;`（保持同步完成，不等待 `agent.whenIdle()`）。
+  - `package.json`：7 条 `dsh-*` peer 追加 `|| >=0.4.0-alpha.1 <0.5.0-0`，`cordis` 追加 `|| >=4.2.2-alpha.1 <5`，`schemastery` 追加 `|| >=3.20.2-alpha.1 <4`；不 bump version、不发布。
+  - 测试夹具（`smoke.test.mjs`、`bridge-flow-check.mjs`、`e2e-path-trust.mjs`、`e2e-defaults-bands.mjs`）：模拟旧内核时按实装导出决定断言，0.4 无 legacy fold 导出则由夹具注入事件折叠的 `sessionProjections`，覆盖面不删；`smoke.test.mjs` peer 门禁扩展为双线与 cordis/schemastery 双模式矩阵。
+- **验证边界**：基线 `0.3.x` 与隔离沙箱 `0.4.0-alpha.1`（正常 `npm install` 无 `ERESOLVE`、typecheck、build、test、flow、pathtrust、defaults、privacy、release:notes、最小 Cordis 宿主加载探针）全绿；**真实 DSH 0.4 web 宿主端到端未做**。
 
 ### v0.18.3（2026-12-19，issue #8）：保留内置权限模式原生名称 + 安装/启用实时刷新目录
 

@@ -558,6 +558,9 @@ export function apply(ctx: Context, rawConfig: unknown): void {
           text: () => (isAuto(ctx, agent.session) ? DELETION_SENTENCE : ''),
         });
       });
+      // DSH 0.4 types this listener as `undefined | Promise<undefined>`. Stay
+      // synchronous (no `agent.whenIdle()` wait) and satisfy both generations.
+      return undefined;
     });
   });
 
