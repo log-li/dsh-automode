@@ -298,10 +298,11 @@ src/
 
 ## 兼容性与贡献
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.3.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`，0.3 线实测于 `0.3.0-rc.1`（macOS CLI，隔离运行时启动与闸门探针）与 `0.3.0-rc.2`（兼容性核验与 Windows 桌面版宿主服务/事件核验，未在 Windows 上跑完整回合）。有两点要说明白：
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.4.x`**（peer 范围 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`），其中 0.2 线实测于 `0.2.1-rc.2`，0.3 线实测于 `0.3.0-rc.1`（macOS CLI，隔离运行时启动与闸门探针）与 `0.3.0-rc.2`（兼容性核验与 Windows 桌面版宿主服务/事件核验，未在 Windows 上跑完整回合）；0.4 线在隔离沙箱实测了 `0.4.0-alpha.1`（编译、构建、单测/桥接流/路径信任/`$defaults` 与最小 Cordis 宿主加载探针），**真实 DSH 0.4 web 宿主端到端仍待验证**。有三点要说明白：
 
-- **DSH 0.3 会拒绝声明范围不接受当前版本的 bundle**——报 `incompatible-version` 并跳过整个 bundle——而 `0.2.x` 只是跳过单行、profile 照常启动。由于不带 `{ includePrerelease: true }` 的默认 `node-semver`（`semver.satisfies`）会拒绝只写了 `>=0.1.0-rc.6 <0.4.0-0` 的 `0.3.0-*` 预发布，这里显式加上 `|| >=0.3.0-alpha.1 <0.4.0-0` 分支，使 `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2` 在**默认 `semver` 解析与 `{ includePrerelease: true }` 下都通过**（`0.2.x` 的预发布如 `0.2.2-rc.5` 仍依赖 `{ includePrerelease: true }`）。
+- **DSH 0.3+ 会拒绝声明范围不接受当前版本的 bundle**——报 `incompatible-version` 并跳过整个 bundle——而 `0.2.x` 只是跳过单行、profile 照常启动。由于不带 `{ includePrerelease: true }` 的默认 `node-semver`（`semver.satisfies`）会拒绝只写了 `<0.4.0-0` / `<0.5.0-0` 的 `0.3.0-*` / `0.4.0-*` 预发布，这里显式加上 `|| >=0.3.0-alpha.1 <0.4.0-0` 与 `|| >=0.4.0-alpha.1 <0.5.0-0` 分支，使两条线在**默认 `semver` 解析与 `{ includePrerelease: true }` 下都通过**（`0.2.x` 的预发布如 `0.2.2-rc.5` 仍依赖 `{ includePrerelease: true }`）。`@deepseek-ai/cordis`（`^4.0.1 || >=4.2.2-alpha.1 <5`）与 `@deepseek-ai/schemastery`（`>=3.18.0 <4 || >=3.20.2-alpha.1 <4`）为 0.4 核心依赖同步补了预发布分支。
 - `npm run typecheck` 编译的是本仓 devDependency（`@deepseek-ai/dsh-*` 0.1.0-rc.8），不是你在跑的宿主。把它指向 `0.2.1-rc.2` 的 `.d.ts` 后，tsc 会报两类类型漂移：v3 兼容分支里的 `tool-result`（0.2.x 的 `ContentBlockMap` 已无该分支），以及 `agent/created` 监听器的返回类型。两者都只是编译期问题：该分支在 0.2.x 上不可达，监听器返回 `undefined` 也符合新签名。运行时行为不受影响。
+- **DSH 0.4 从 `ContentBlockMap` 移除了 `tool-result`、删除了 `effective*` legacy 事件折叠导出，并要求 `agent/created` 监听器返回 `undefined | Promise<undefined>`。** 本插件在本地声明旧块类型（经 `unknown` 安全收窄，双信封意图判定逻辑不变）、运行时探测折叠导出并走 `ctx.sessionProjections.stateOf`，监听器同步返回 `undefined`。`0.3.x` 及更早版本行为不变。
 
 权限事实（预设 / 沙箱 / 审批策略）经两条自动探测的读取路径获取：
 

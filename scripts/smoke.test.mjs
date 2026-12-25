@@ -533,6 +533,27 @@ test('user message carries transcript and action', () => {
 });
 
 console.log('auto mode state (index.js)');
+import * as presetModule from '@deepseek-ai/dsh-permission-presets';
+import * as sandboxModule from '@deepseek-ai/dsh-sandbox-policy';
+import * as approvalModule from '@deepseek-ai/dsh-user-approval';
+
+/** Whether the installed DSH core still exports the pre-0.1.5 event-fold helpers. */
+const hasLegacyFolds = typeof presetModule.effectivePermissionPreset === 'function'
+  && typeof sandboxModule.effectiveSandboxMode === 'function'
+  && typeof approvalModule.effectiveApprovalPolicy === 'function';
+
+function foldEvents(events) {
+  let presetValue = null;
+  let sandbox = null;
+  let approvalValue = null;
+  for (const event of events) {
+    if (event.type === 'permission/preset') presetValue = event.data.preset;
+    if (event.type === 'sandbox/mode') sandbox = event.data.mode;
+    if (event.type === 'approval/policy') approvalValue = event.data.policy;
+  }
+  return { preset: presetValue, sandbox, approval: approvalValue };
+}
+
 function makeAutoHarness({ withService = true, preset, approval, legacyEvents = true, projections = true } = {}) {
   const events = [];
   if (preset !== undefined) events.push({ type: 'permission/preset', data: { preset } });
@@ -573,19 +594,14 @@ function makeAutoHarness({ withService = true, preset, approval, legacyEvents = 
     approval: { config: { policy: 'ask' } },
   };
   // dsh >= 0.1.5-rc.1 reads the durable `permissions` session projection instead.
-  if (projections) {
+  // DSH 0.4 removed the legacy fold exports; when simulating a pre-0.1.5 core
+  // on such a host, the fixture itself supplies the event-derived projection
+  // (the live 0.4 read path) so the same state assertions hold on both lines.
+  if (projections || !hasLegacyFolds) {
     ctx.sessionProjections = {
       stateOf(target, key) {
         if (key !== 'permissions' || target !== session) return undefined;
-        let presetValue = null;
-        let sandbox = null;
-        let approvalValue = null;
-        for (const event of events) {
-          if (event.type === 'permission/preset') presetValue = event.data.preset;
-          if (event.type === 'sandbox/mode') sandbox = event.data.mode;
-          if (event.type === 'approval/policy') approvalValue = event.data.policy;
-        }
-        return { preset: presetValue, sandbox, approval: approvalValue };
+        return foldEvents(events);
       },
     };
   }
@@ -616,6 +632,7 @@ test('isAuto reads the permissions projection on dsh 0.1.5-rc.1 (no session.even
 test('isAuto falls back to the event log on pre-0.1.5 cores', () => {
   const { session, ctx } = makeAutoHarness({ preset: 'auto-mode', projections: false });
   assert.equal(isAuto(ctx, session), true);
+  assert.equal(ctx.sessionProjections === undefined, hasLegacyFolds, 'core fold exports must decide the fallback path');
 });
 
 console.log('permission-state.ts (v0.14.2 namespace probing, adopted from PR #2)');
@@ -1669,19 +1686,27 @@ test('the release SOP keeps the mandatory issue-closure step (AGENTS.md + spec)'
   }
 });
 
-console.log('peerDependencies semver compatibility (v0.18.2, issue #7)');
-test('every @deepseek-ai/dsh-* peer satisfies both default semver and includePrerelease on 0.3.x', () => {
+console.log('peerDependencies semver compatibility (v0.18.2 issue #7, 0.4.x branch)');
+test('every @deepseek-ai/dsh-* peer satisfies both default semver and includePrerelease on 0.3.x + 0.4.x', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const peers = Object.entries(pkg.peerDependencies ?? {}).filter(([name]) => name.startsWith('@deepseek-ai/dsh-'));
   assert.equal(peers.length, 7, 'expected all 7 @deepseek-ai/dsh-* peerDependencies');
 
-  // Red control (the v0.18.1 bug): without an explicit 0.3.0-* comparator, default
-  // semver.satisfies rejects 0.3.0-alpha.1 / 0.3.0-rc.1 / 0.3.0-rc.2.
+  // Red controls: without an explicit prerelease lower-bound branch, default
+  // semver.satisfies rejects that line's prereleases (v0.18.1 / v0.18.3 bugs).
   assert.equal(semver.satisfies('0.3.0-rc.2', '>=0.1.0-rc.6 <0.4.0-0'), false);
+  assert.equal(
+    semver.satisfies('0.4.0-alpha.1', '>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0'),
+    false,
+  );
 
-  const defaultAccepted = ['0.1.0-rc.6', '0.2.0', '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0'];
+  const defaultAccepted = [
+    '0.1.0-rc.6', '0.2.0',
+    '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0',
+    '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0',
+  ];
   const includePrereleaseAccepted = [...defaultAccepted, '0.2.2-rc.5'];
-  const rejected = ['0.4.0-rc.1', '0.4.0'];
+  const rejected = ['0.5.0-alpha.1', '0.5.0'];
 
   for (const [name, range] of peers) {
     for (const ver of defaultAccepted) {
@@ -1713,12 +1738,38 @@ test('every @deepseek-ai/dsh-* peer satisfies both default semver and includePre
   }
 });
 
+test('cordis and schemastery peers accept 0.4.0-alpha.1 core deps in both modes', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const cases = [
+    ['@deepseek-ai/cordis', ['4.0.1', '4.2.1', '4.2.2-alpha.3', '4.2.2-rc.1'], '5.0.0-alpha.1'],
+    ['@deepseek-ai/schemastery', ['3.18.0', '3.20.1', '3.20.2-alpha.3'], '4.0.0-alpha.1'],
+  ];
+  for (const [name, accepted, rejected] of cases) {
+    const range = pkg.peerDependencies[name];
+    for (const ver of accepted) {
+      assert.equal(semver.satisfies(ver, range), true, `${name} (${range}) default must accept ${ver}`);
+      assert.equal(
+        semver.satisfies(ver, range, { includePrerelease: true }),
+        true,
+        `${name} (${range}) includePrerelease must accept ${ver}`,
+      );
+    }
+    assert.equal(semver.satisfies(rejected, range), false, `${name} (${range}) default must reject ${rejected}`);
+    assert.equal(
+      semver.satisfies(rejected, range, { includePrerelease: true }),
+      false,
+      `${name} (${range}) includePrerelease must reject ${rejected}`,
+    );
+  }
+});
+
 test('the release SOP keeps the semver prerelease lower-bound rule (AGENTS.md + spec)', () => {
   const agents = readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8');
   const spec = readFileSync(new URL('../.plans/spec/dsh-automode-spec.md', import.meta.url), 'utf8');
   for (const [label, text] of [['AGENTS.md', agents], ['spec', spec]]) {
     assert.match(text, /includePrerelease/, `${label} must document default vs includePrerelease semver behavior`);
     assert.match(text, /0\.3\.0-alpha\.1/, `${label} must document the explicit prerelease lower-bound branch`);
+    assert.match(text, /0\.4\.0-alpha\.1/, `${label} must document the 0.4.x prerelease lower-bound branch`);
   }
 });
 

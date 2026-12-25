@@ -12,6 +12,28 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { createUserMessage, type ContentBlock, type Message } from '@deepseek-ai/dsh-llm';
 import { AUTO_MODE_SOURCE } from './sources.js';
 
+/**
+ * Legacy v3 `tool-result` content block. DSH 0.4 removed it from
+ * `ContentBlockMap` in favour of first-class `role: 'tool'` messages, but this
+ * plugin still reads real v3 session logs (and must keep its dual-envelope
+ * authorization checks identical). Declared locally and narrowed through
+ * `unknown` so neither host generation breaks module loading or typecheck.
+ */
+interface LegacyToolResultBlock {
+  type: 'tool-result';
+  toolCallId: string;
+  isError?: boolean;
+  content: readonly AnyContentBlock[];
+}
+
+/** Current host blocks plus the legacy v3 block, for read-only transcript parsing. */
+type AnyContentBlock = ContentBlock | LegacyToolResultBlock;
+
+/** Widen a host message's `content` array for the dual-envelope reader. */
+function contentBlocks(content: readonly unknown[]): readonly AnyContentBlock[] {
+  return content as readonly AnyContentBlock[];
+}
+
 /** A classifier decision: allow or reject (two-state; ask was removed in 0.8.0). */
 export type VerdictDecision = 'allow' | 'reject';
 
@@ -231,7 +253,7 @@ async function streamTokens(
 }
 
 /** Render one content block into plain text. */
-function renderBlock(block: ContentBlock): string {
+function renderBlock(block: AnyContentBlock): string {
   switch (block.type) {
     case 'text':
       return block.text;
@@ -252,7 +274,7 @@ function renderBlock(block: ContentBlock): string {
 
 /** Render one conversation message into a `role: content` line. */
 function renderMessage(message: Message): string {
-  const content = message.content.map(renderBlock).filter(Boolean).join(' ');
+  const content = contentBlocks(message.content).map(renderBlock).filter(Boolean).join(' ');
   return `${message.role}: ${content}`;
 }
 
@@ -343,7 +365,7 @@ function toolResultCallId(message: Message): string | undefined {
   if (typeof src?.callId === 'string' && src.callId) return src.callId;
   const top = (message as { toolCallId?: unknown }).toolCallId;
   if (typeof top === 'string' && top) return top;
-  for (const b of message.content) {
+  for (const b of contentBlocks(message.content)) {
     if (b.type === 'tool-result' && b.toolCallId) return b.toolCallId;
   }
   return undefined;
@@ -381,7 +403,9 @@ function isToolResultCarrier(message: Message, srcKind: string | undefined): boo
 function hasAskUserAnswer(message: Message, toolNames: Map<string, string>): boolean {
   // Legacy (v3) envelope: the block is authoritative — it carries both the
   // callId and its own error flag.
-  const results = message.content.filter((b) => b.type === 'tool-result');
+  const results = contentBlocks(message.content).filter(
+    (b): b is LegacyToolResultBlock => b.type === 'tool-result',
+  );
   if (results.length > 0) {
     return results.some((b) => !b.isError && toolNames.get(b.toolCallId) === 'ask_user_question');
   }
@@ -435,7 +459,7 @@ function askedQuestionsByCallId(messages: readonly Message[]): Map<string, strin
  */
 function askUserAnswersText(message: Message, questionByCallId: Map<string, string>): string {
   const parts: string[] = [];
-  for (const b of message.content) {
+  for (const b of contentBlocks(message.content)) {
     // v3: the answer is nested inside the `tool-result` block's own content;
     // v4: it is the text of a plain block (a JSON string).
     const text = b.type === 'tool-result'
@@ -520,7 +544,7 @@ export function renderUserIntent(
     // `subagent-settled`) does carry a kind, so nothing legitimate is lost
     // (v0.15.1, review m7 hardening).
     if (role === 'user' && (srcKind === 'user' || src === undefined)) {
-      const text = m.content.map(renderBlock).filter(Boolean).join(' ');
+      const text = contentBlocks(m.content).map(renderBlock).filter(Boolean).join(' ');
       if (text.trim()) userMsgs.unshift(`${m.role}: ${text}`);
       continue;
     }
