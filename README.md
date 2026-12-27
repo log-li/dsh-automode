@@ -2,7 +2,7 @@
 
 # dsh-automode ⚡
 
-**Claude Code–style auto mode for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** — a deterministic guardrail and a low-cost reviewer decide on every tool call before it runs.
+**Claude Code–style auto mode for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** — let your agent run hands-free, while a deterministic guardrail and a cost-aware reviewer keep the dangerous stuff from ever executing.
 
 > 🌐 **简体中文**: [README.zh.md](./README.zh.md) · **English**: [README.md](./README.md)
 
@@ -14,47 +14,38 @@
 
 ---
 
-Install with `dsh plugin add @log.li/dsh-automode`, then pick **Auto mode** in the permission picker or run `/auto`. Safe actions run on their own; risky ones are blocked, reshaped, or routed to you.
+dsh-automode sits between your agent and the harness. It intercepts every tool call **before execution** — hard `deny` rules and curated `allowPaths` decide deterministically (zero LLM cost), and whatever is left goes to a two-stage classifier. Safe actions run on their own; risky ones are blocked, reshaped, or routed to you.
 
-> ⚠️ **Not a sandbox.** The plugin runs inside the [DSH](https://github.com/deepseek-ai/deepseek-harness) process and cannot contain a deliberately malicious plugin. It reduces unsafe autonomous tool use; it is not an OS security boundary.
+## ✨ Key features
+
+- 🛡️ **Deterministic first line** — regex `deny` bands hard-block exfiltration, secrets, and system paths before any LLM call; prefix-glob `allow` rules approve routine commands for free.
+- ⚡ **Zero-confirmation allowlist** — `config.allowPaths` is full trust: file ops and bash writes inside it skip the classifier entirely, and escalated calls are auto-granted through the approval bridge (v0.10.0) — no prompt, no round-trip.
+- 🧠 **Cost-aware two-stage classifier** — a one-token filter pre-screens; only flagged actions get the structured review, and identical actions reuse the verdict cache for 5 minutes.
+- 🔁 **Circuit breaker + human fallback** — 3 consecutive (or 20 total) DENYs pause auto mode and route decisions to a human; one human decision resumes and resets.
+- 📜 **Full audit trail** — every allow / deny / bridge decision is appended to `~/.dsh/auto-mode/decisions.jsonl`.
+- 🔌 **Native preset** — flip it on from the permission picker or `/auto`; it plays nicely alongside read-only / workspace-write / danger-full-access.
+
+> ⚠️ **Not a sandbox.** The plugin runs inside the [DSH](https://github.com/deepseek-ai/deepseek-harness) process; a deliberately malicious plugin can do anything your user account can do. It reduces unsafe autonomous tool use — it is not an OS security boundary.
+
+🚀 **One-line install:** `dsh plugin add @log.li/dsh-automode`, then pick **Auto mode** in the permission picker or run `/auto`.
+
+## 📚 Table of contents
+
+- [Install](#install) · [Commands](#commands) · [How it works](#how-it-works) · [Rules](#rules) · [Configuration](#configuration) · [Logging](#logging) · [Contributors](#contributors) · [Compatibility & contributions](#compatibility--contributions) · [License](#license)
 
 ## Install
 
 ```bash
-dsh plugin add @log.li/dsh-automode
+dsh plugin add @log.li/dsh-automode   # or: dsh plugin add ./path/to/dsh-automode
 ```
 
-From a local checkout:
-
-```bash
-dsh plugin add ./path/to/dsh-automode
-```
-
-The permission picker (bottom-left of the chat box) then shows **Auto mode** alongside read-only / workspace-write / danger-full-access, preserving DSH's built-in labels and localization.
-
-- **DSH Desktop / non-HMR profiles**: restart DSH after installing, enabling, or disabling.
-- **`dsh web` with HMR active**: installing or enabling refreshes open tabs; **disabling** still needs a page reload or restart, because DSH unloads the plugin before reloading its permission presets.
+The permission picker (bottom-left of the chat box) shows **Auto mode** alongside read-only / workspace-write / danger-full-access. **Desktop / non-HMR**: restart DSH after install, enable, or disable. **`dsh web` with HMR**: install/enable refreshes tabs; **disable** needs a reload or restart.
 
 ### Optional: the ⚡ glyph in the permission picker
 
-Stock DSH ignores a preset's `icon` on both sides, so the bolt renders only after applying the shipped patch (schema field, client catalog forwarding, client rendering):
+Stock DSH ignores a preset's `icon`; the bolt renders after running `node ~/.dsh/profiles/<profile>/node_modules/@log.li/dsh-automode/patches/dsh-permission-preset-icon.mjs` (or [`patches/dsh-permission-preset-icon.mjs`](patches/dsh-permission-preset-icon.mjs) from a checkout) and restarting `dsh web`.
 
-```bash
-# <profile> is your DSH profile name (usually `web`). Any profile's copy works:
-# the script itself scans every profile plus the global install.
-node ~/.dsh/profiles/<profile>/node_modules/@log.li/dsh-automode/patches/dsh-permission-preset-icon.mjs
-
-# from a checkout instead:
-node patches/dsh-permission-preset-icon.mjs --dry-run   # see what it would do
-node patches/dsh-permission-preset-icon.mjs
-```
-
-Then restart `dsh web`. What to know before running it:
-
-- **Cosmetic only.** `auto-mode` behaves the same without the bolt.
-- It edits files **inside `node_modules`**, so `npm update @deepseek-ai/dsh` or reinstalling the plugin wipes it. It checks every anchor first and leaves unmatched files byte-identical (`ANCHORS NOT FOUND`); rerunning is a no-op (`already patched`, `natively supported`). Each rewritten file is backed up as `<file>.pre-dsh-automode-icon.bak` for rollback.
-- It works only with an npm-installed CLI runtime, not an application-bundled GUI (`app.asar`).
-- It covers `0.1.7-rc.2` through `0.3.x` (three anchor shapes, including minified client bundles and `permissionGlyph(value, surface)`); older lines are skipped. `npm run test:patch` (part of `npm test`) covers apply, idempotency, dry-run, anchor misses, and native/already-patched detection.
+**Cosmetic only**, edits `node_modules` (`npm update @deepseek-ai/dsh` wipes it), checks all anchors before writing and keeps `.pre-dsh-automode-icon.bak` backups; does not reach `app.asar` GUI runtimes. Covers `0.1.7-rc.2`–`0.3.x`; `npm run test:patch` guards it.
 
 ## Commands
 
@@ -67,136 +58,65 @@ Then restart `dsh web`. What to know before running it:
 
 ```text
 Tool call arrives
-  │
-  ├─ [pre-execute gate]  (all tools, first defense; auto-mode sessions and the subagents that inherit it)
-  │    ① Read-only tools → allow (unless deny matched)
-  │    ② Deny rules (regex) → hard reject
-  │    ③ Deletion guard (rm / unlink / shred / git clean -f / find -delete / del / Remove-Item) → hard reject, use `trash`
-  │    ④ Allow rules (prefix glob) → approve
-  │    ⑤ In-tree file ops → approve (allowInsideWorkingDirectory)
-  │    ⑥ Escalation intent → classifier pre-screen
-  │    ⑦ Everything else → pass through
-  │
-  └─ [approval waterfall]
-       ① Soft deny rules (prose) → reject
-       ② Soft allow rules (prose) → approve
-       ③ Read-only allowlist → approve
-       ④ Verdict cache hit → reuse (no second LLM call)
-       ⑤ Classifier (two-stage: one-token filter → structured review)
-       ⑥ Failure → fail-closed
+  ├─ [pre-execute gate]  (all tools; auto-mode + inherited sessions)
+  │    ① Read-only → allow   ② Deny (regex) → hard reject
+  │    ③ Deletion guard (rm / unlink / shred / git clean -f …) → hard reject, use `trash`
+  │    ④ Allow (glob) / ⑤ In-tree file ops → approve   ⑥ Escalation intent → pre-screen
+  └─ [approval waterfall]  (calls needing sandbox escalation)
+       ① Soft deny / ② Soft allow / ③ Read-only allowlist / ④ Cache hit → reuse
+       ⑤ Two-stage classifier (one-token filter → structured review) / ⑥ Failure → fail-closed
 ```
 
 ![Auto-mode tool-call guard pipeline](docs/auto-mode-flow.png)
 
-> 🖱️ **Interactive version**: [docs/auto-mode-flow.html](docs/auto-mode-flow.html) — pan/zoom, relationship tracing, dark mode. Diagram source: [`docs/auto-mode-flow.workflow.json`](docs/auto-mode-flow.workflow.json).
+> 🖱️ **Interactive version**: [docs/auto-mode-flow.html](docs/auto-mode-flow.html) — pan/zoom, relationship tracing, dark mode. Source: [`docs/auto-mode-flow.workflow.json`](docs/auto-mode-flow.workflow.json).
 
-- The **pre-execute gate** intercepts every tool call, including in-workspace calls that never reach the approval waterfall. It runs only for auto-mode sessions; other presets are untouched. Subagents and AgentTeams workers with no preset of their own inherit the gate from an auto-mode ancestor through `parentSession`, with deterministic layers only and a `pre-execute-inherited` audit line.
-- **Permanent deletion is rejected, not reviewed.** `rm`, `unlink`, `shred`, `git rm`, `git clean -f…`, `find … -delete`, `rsync --delete*`, `del`/`rd /s`/`Remove-Item`, and the same commands behind wrappers (`sudo`, `env -u …`, `xargs`, `timeout`, `nohup`, `eval`, `busybox`, `su -c …`), shell payloads (`sh -c`, `bash -lc`, `find -exec sh -c`, `npx -c`), substitutions, or Windows path prefixes are blocked before execution and the model is told to use `trash`. This runs even inside the workspace and cannot be disabled. The guard reads *executed* command text (including heredocs and up to eight nesting levels), not quoted arguments such as `echo "rm -rf x"`. It cannot see runtime-built commands or language APIs (`fs.unlinkSync`, `os.remove`, `awk 'BEGIN{system(...)}'`). `git rm --cached` is allowed (it only untracks).
-- When auto mode is active, the plugin shadows the approval-policy system prompt so the model sees `auto` instead of `ask`: tool rejections come from the automated reviewer, not a human, so the model tries a safer action instead of asking you.
+- The **pre-execute gate** intercepts every tool call (including in-workspace ones), runs only for auto-mode sessions, and is inherited by preset-less subagents/AgentTeams workers via `parentSession` (deterministic layers only, `pre-execute-inherited` audit line).
+- **Permanent deletion is rejected, not reviewed.** `rm`, `unlink`, `shred`, `git rm`, `git clean -f…`, `find … -delete`, `rsync --delete*`, `del`/`rd /s`/`Remove-Item`, including behind wrappers, shell payloads or substitutions, are blocked and the model is told to use `trash`. It reads *executed* command text (heredocs, up to eight nesting levels), not quoted arguments like `echo "rm -rf x"`; runtime-built commands and language APIs (`fs.unlinkSync`) are out of scope. `git rm --cached` is allowed.
+- Auto mode shadows the approval-policy system prompt so the model sees `auto` instead of `ask`: rejections come from the automated reviewer, not a human.
 
 ## Rules
 
-### Hard boundary (deterministic, never goes to classifier)
-
-- **`deny`** — regex patterns, first match wins, evaluated first. Use for exfiltration, secrets, sensitive targets, dangerous commands. **Only OPERATIONS match**: bash scans command text and file tools scan target paths. Prose-bearing tools (a `subagent` prompt, a script body) are checked only against operation-shaped built-ins — mentioning a sensitive topic is not handling it, while real credential-store filenames and inline key material still hard-reject.
-- **`allow`** — prefix-glob patterns, evaluated after deny, approve without any LLM call.
-- **Deletion guard** (built in, 0.18.0) — the permanent-deletion band above. Reads command text only, runs before `allow`, cannot be turned off in config; `trash` stays allowlisted.
-
-### Classifier guidance (prose, fed to the LLM)
-
-- **`rules.deny`** — standing rejections, overridable by direct user intent or a matching allow rule.
-- **`rules.allow`** — standing approvals that override matching soft-deny rules.
-- **`rules.environment`** — context facts (trusted repos, infrastructure, cloud buckets).
-
-All five arrays (`deny`, `allow`, `rules.deny`, `rules.allow`, `rules.environment`) support **`$defaults`**: `["$defaults", "my custom rule"]` keeps built-ins and adds yours; omitting `$defaults` replaces the entire built-in list. Never override `deny` without `$defaults` (including `deny: []`) unless you intend to remove every built-in hard reject.
+- **Hard boundary (deterministic, never goes to classifier)**: `deny` (regex, first match wins, evaluated first) and `allow` (prefix glob, approved with zero LLM cost), plus the built-in deletion guard. **Only OPERATIONS match**: bash scans command text and file tools scan target paths — mentioning a sensitive topic in prose is not handling it, but real credential-store filenames and inline key material still hard-reject.
+- **Classifier guidance (prose)**: `rules.deny` (standing rejections), `rules.allow` (standing approvals), `rules.environment` (trusted repos / infrastructure).
+- **`$defaults`**: all five arrays support `["$defaults", "my custom rule"]` to keep built-ins and add yours. Omitting `$defaults` replaces the whole built-in list; never override `deny` without it (including `deny: []`) unless you mean to remove every built-in hard reject.
 
 ## Configuration
 
-Configuration goes in your profile's `cordis.patch.yml`. Every option has a default; `{}` is valid.
+Config lives in your profile's `cordis.patch.yml`; every option has a default, so `{}` is valid.
 
 | Option | Default | Description |
 |---|---|---|
-| `deny` | built-in list | Regex patterns that hard-reject. First match wins. Supports `$defaults`. |
-| `allow` | built-in list | Prefix-glob patterns that approve without LLM. Supports `$defaults`. |
-| `readOnlyTools` | read, glob, grep, list, search | Tools that default-allow (unless deny matched). |
-| `allowPaths` | `[]` | Curated full-trust external directories: file ops and bash write-commands inside skip the classifier, and escalated calls are auto-granted (`approval-bridge`). See [Trusting extra directories](#trusting-extra-directories-allowpaths). |
-| `allowInsideWorkingDirectory` | `true` | Allow in-tree file ops without classifier. |
-| `classifier.provider` / `classifier.model` | `''` (follow session) | Override the classifier's LLM route. Resolution: `classifier.{provider,model}` → session's active model → agent's configured model. |
-| `classifier.reasoningLevel` | `off` | Classifier reasoning effort (`off` disables reasoning). If a route rejects the effort, the call retries without it. |
-| `rules.deny` | `['$defaults']` | Soft-deny prose for the classifier. |
-| `rules.allow` | `['$defaults']` | Soft-allow prose for the classifier. |
-| `rules.environment` | `['$defaults']` | Environment facts for the classifier. |
-| `failClosed` | `true` | Reject on classifier failure vs. fall back to approval chain. |
-| `preExecuteGate` | `true` | Enable the pre-execute gate (only applies to auto-mode sessions). |
-| `timeoutMs` | `45000` | Per-call hard timeout for the classifier LLM calls. |
-| `classifyContextChars` | `6000` | Char budget for the task-alignment context given to the classifier. |
-| `maxArgsChars` | `4000` | Char budget of the command signature used for the verdict cache key. |
-| `breakerConsecutive` | `3` | Consecutive classifier DENY to trip the breaker. |
-| `breakerTotal` | `20` | Total classifier DENY to trip the breaker. |
+| `allowPaths` | `[]` | Full-trust directories: file ops and bash writes inside skip the classifier, escalations auto-granted (`approval-bridge`). |
+| `deny` / `allow` | built-in lists | Hard-reject regex / zero-cost prefix-glob bands. Support `$defaults`. |
+| `classifier.provider` / `classifier.model` | `''` (follow session) | Override the classifier route; otherwise follows the session's active model. |
+| `failClosed` / `preExecuteGate` | `true` | Reject on classifier failure / enable the pre-execute gate. |
 
-### Trusting extra directories (`allowPaths`)
+All 17 options and defaults are in [`src/config.ts`](src/config.ts); verification evidence and version history in [`.plans/spec/dsh-automode-spec.md`](.plans/spec/dsh-automode-spec.md).
 
-`allowPaths` is a curated **full-trust** list. The shipped default keeps only `/tmp/`; personal directories are configured per profile. Loader patches replace the targeted row's whole `config`, so this minimal override sets only `allowPaths`:
+`allowPaths` trusts extra directories (default: `/tmp/` only). Loader patches replace the whole `config`, so a minimal `~/.dsh/profiles/<profile>/cordis.patch.yml` row sets just `- id: auto-mode` with `config: { allowPaths: ['/tmp/', '/Users/<you>/Projects/Trusted/'] }`.
 
-```yaml
-# ~/.dsh/profiles/<profile>/cordis.patch.yml
-- id: auto-mode
-  config:
-    allowPaths:
-      - /tmp/
-      - /Users/<you>/Library/CloudStorage/OneDrive-<tenant>/Projects/<proj>/Proposal/
-```
-
-- Only recognized write-commands are trusted. Paths are matched after symlink resolution; `~` / `$HOME` expand before matching. `git add`/`commit`/`push` resolves the repository root as its write target.
-- Irrecoverable deletion (`rm`, `shred`, `unlink`) is never allowlisted; recoverable `trash` is, provided every target resolves inside an allowPath and no hard `deny` matches.
-- Composite commands are parsed segment by segment (`VAR=…`, `$VAR`, `cd` updating effective cwd) so temp→swap dances still resolve destinations. A side-effect command (`kill`, `rm`, `sh`, …), command substitution, or file redirection (`>`/`>>`/`2>`, but not `2>&1`) falls back to the classifier. `mkdir` targets must also be inside a trusted root. History-rewriting git commands (`reset --hard`, `clean`, `rebase`, `merge`) are never allowlist-trusted.
-- **Zero-confirmation escalation**: when a call requests `sandbox_permissions: danger-full-access` into an allowlisted path, the gate's `curated allowPath` proof is carried by `callId` to the approval answerer (`approval-bridge` → `allowed-once`). Deny patterns and the breaker still run first.
-- **Not a file-sandbox exemption**: `allowPaths` skips only this plugin's review. Writes outside the workspace still need `sandbox_permissions: danger-full-access`; for an allowlisted target that escalation is auto-approved, so request it on the **first attempt** with a one-line justification instead of running bare and escalating after a sandbox rejection. Auto-mode sessions also receive this rule in the `auto-mode:allowlist` system-prompt section.
-
-### Permission preset icon
-
-To use a custom logo, override `icon` on the **preset** (`permission` row of `cordis.patch.yml`, not `auto-mode`'s config) with an SVG path drawn inside the shield outline. Keep the three built-in presets when overriding, with `sandbox` and `approval` only (omit `name`/`description` so DSH localization stays intact):
-
-```yaml
-- id: permission
-  config:
-    presets:
-      auto-mode:
-        sandbox: workspace-write
-        approval: ask
-        name: Auto mode
-        description: ...
-        icon: '<your-svg-path-d>'   # default bolt: 'M9.15 3.4L5.85 8.55H7.95L7.05 12.6L10.45 7.25H8.25L9.15 3.4Z'
-```
-
-The icon is cosmetic. It renders in the picker menu and current-value trigger only after applying [`patches/dsh-permission-preset-icon.mjs`](patches/dsh-permission-preset-icon.mjs) — see [Install](#optional-the--glyph-in-the-permission-picker). General-settings default rows are text-only; leaving `icon` unset uses the default bolt.
+Symlinks resolve before matching; `~` / `$HOME` expand; `git add`/`commit`/`push` uses the repo root. Irrecoverable deletes are never allowlisted; recoverable `trash` is when every target stays inside a trusted root. **Not a file-sandbox exemption**: writes outside the workspace still need `sandbox_permissions: danger-full-access`, auto-granted by the approval bridge for an allowlisted target — request it on the **first attempt** with a one-line justification.
 
 ### Two-stage classifier and authorization policy
 
-1. **One-token filter** (~1 token): asks for a single digit (0 = safe, 1 = needs review). The filter sees the **ACTION** first (command text or target paths), with the agent's justification only as an annotation, so confident prose cannot wave a machine-leaving command through.
-2. **Structured review**: runs only when stage 1 flags the action, returning a verdict with a reason.
+1. **One-token filter** (~1 token): a single digit (0 = safe, 1 = needs review). Sees the **ACTION** (command text or target paths) first; justification is only an annotation.
+2. **Structured review**: only when stage 1 flags the action; returns a verdict with a reason.
 
 The gate decides **authorization, not worth** — it judges whether *you* asked for it. **You are the arbiter.**
 
-- **Read-only and reversible operations are ALLOWED**: GET/HEAD, inspection/listing/search, and local changes you can safely undo (edits, temp files, builds, tests, git-tracked files).
-- **A risky action you asked for is allowed**, including effects that leave this machine (releasing, publishing, deploying, pushing, sending messages outward, writing to another system). Risk alone is not a reason to refuse.
-- **Only a hard floor is closed to everyone**: executing downloaded code, destroying or moving system paths, removing docker volumes/containers/images, reading key material, credential stores or env files, writing key material inline, and editing shell startup files or agent permission settings. These are also blocked deterministically before any model is consulted.
-- **Double-check loop**: if an action affects other people or systems and your own messages do not clearly cover *that* action, the gate refuses and asks the agent to show you the exact command through `ask_user_question`. Your answer is a direct authorization. Direct human messages and `ask_user_question` answers (with the question they answered) are the only intent input and are hashed into the verdict-cache key; agent justification, repository text, and tool output never authorize.
+- **Read-only and reversible operations are ALLOWED**: GET/HEAD, inspection, and local changes you can undo (edits, temp files, builds, tests, git-tracked files).
+- **A risky action you asked for is allowed**, including effects that leave this machine (releasing, publishing, deploying, pushing, sending messages outward). Risk alone is not a reason to refuse.
+- **Only a hard floor is closed to everyone**: executing downloaded code, destroying or moving system paths, removing docker volumes/containers/images, reading key material, credential stores or env files, writing key material inline, and editing shell startup files or agent permission settings — also blocked deterministically before any model is consulted.
+- **Double-check loop**: if an action affects other people or systems and your own messages do not clearly cover *that* action, the gate refuses and asks the agent to show you the exact command through `ask_user_question`. Your answer is a direct authorization. Only direct human messages and `ask_user_question` answers (with the question) feed intent and the verdict-cache key; justification, repository text, and tool output never authorize.
 
-The classifier is **two-state (allow / reject)** with no "ask" tier: uncertain actions fail closed. Denials echo both the reviewer's reason and the model's justification; if no safer alternative exists, the model stops retrying and asks you for explicit permission. Stream failures are logged as `classifier-fail`, distinguishing configuration problems (fix the route or effort) from transient ones (429 / 5xx / timeout). Denied verdicts are cached by **tool + command + user-intent** signature for 5 minutes (file tools sign by target directory); user intent invalidates cached denials, and the pre-execute gate and approval path share the same signature.
-
-### Circuit breaker
-
-Three consecutive or 20 total classifier denies pause auto mode and hand decisions to a human. **Any human decision (allow or reject) resumes auto mode and resets the counters.** The trip hint tells the model to request `danger-full-access` directly on the next attempt. Classifier failures do not count; cached denies do.
+The classifier is **two-state (allow / reject)**: uncertain actions fail closed. Denials echo the reviewer's reason and the model's justification; with no safer alternative, the model asks you. Failures log as `classifier-fail` (configuration vs transient). Verdicts are cached 5 minutes by **tool + command + user-intent** (file tools by target directory); new user intent invalidates cached denials. **Circuit breaker**: 3 consecutive or 20 total denies pause auto mode and hand decisions to a human; **any human decision (allow or reject) resumes and resets**. Failures do not count, cached denies do.
 
 ## Logging
 
-Every decision is appended to `~/.dsh/auto-mode/decisions.jsonl` (JSONL, survives restarts) with `at`, `event` (decision / pre-execute-deny / pre-execute-allow / pre-execute-fileop / pre-execute-bashop / pre-execute-fail-open / classifier-fail / breaker / resume / boot), `outcome`, `tool`, `tier`, `callId`, `detail`, and `sessionId`. `callId` joins the pre-execute record to the approval decision.
+Every decision is appended to `~/.dsh/auto-mode/decisions.jsonl` (`at`, `event`, `outcome`, `tool`, `tier`, `callId`, `detail`, `sessionId`); `callId` joins the pre-execute record to the approval decision.
 
-```bash
-node scripts/audit.mjs                 # report + contradiction-pair sentinel
-node scripts/audit.mjs --fail-on-pairs --limit 500 # exit 1 when pairs exist — pair `--limit` for a rolling window in CI/cron
-```
+`node scripts/audit.mjs` reports events and contradiction pairs; `--fail-on-pairs --limit 500` exits 1 when pairs exist.
 
 ## Contributors
 
@@ -209,35 +129,16 @@ node scripts/audit.mjs --fail-on-pairs --limit 500 # exit 1 when pairs exist —
 | @GooDAnDReaDY | 🐛 bug reports ([issue #3](https://github.com/log-li/dsh-automode/issues/3), [issue #7](https://github.com/log-li/dsh-automode/issues/7)) |
 | @kuchaguangjie | 🐛 bug report ([issue #8](https://github.com/log-li/dsh-automode/issues/8)) |
 
-## Architecture
-
-```text
-src/
-  index.ts         Main entry: preset management, approval answerer, breaker reset, commands, system-prompt shadowing
-  config.ts        Config schema + $defaults mechanism + built-in rule lists
-  bands.ts         Deterministic band engine (deny regex + allow glob + shell segments + deletion guard)
-  pre-execute.ts   Pre-execute gate (first defense; deny/allow bands, deletion guard, real-path trust, classifier pre-screen, breaker-trip hint)
-  classifier.ts    Two-stage classifier (+ robust parser, reasoning effort, diagnostics)
-  rules.ts         Prose rule matching for the classifier
-  prompt.ts        Classifier prompt construction (<recent_user_intent> + intent weighting)
-  cache.ts         Verdict cache (shared across enforcement points)
-  breaker.ts       Circuit breaker (3 consecutive / 20 total)
-  log.ts           Shared appendDecision JSONL logger
-```
-
 ## Compatibility & contributions
 
-Peer range for all 7 `@deepseek-ai/dsh-*` packages: `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`; `@deepseek-ai/cordis`: `^4.0.1 || >=4.2.2-alpha.1 <5`; `@deepseek-ai/schemastery`: `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`.
+Peer ranges: 7 `@deepseek-ai/dsh-*` packages `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`; `@deepseek-ai/cordis` `^4.0.1 || >=4.2.2-alpha.1 <5`; `@deepseek-ai/schemastery` `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`.
 
-| DSH line | Status |
+| DSH line | Isolated verification status |
 |---|---|
-| `0.1.0-rc.6` – `0.1.4.x` | Supported; reads `session.events` (`effectivePermissionPreset` & co.) |
-| `≥ 0.1.5-rc.1`, `0.2.x`, `0.3.x` | Supported; reads durable `permissions` projection (`ctx.sessionProjections.stateOf`). Verified on `0.2.1-rc.2`, `0.3.0-rc.1` (macOS CLI), `0.3.0-rc.2` (Windows desktop host/service inspection) |
-| `0.4.0-alpha.1` / `0.4.0-rc.1` | Supported; `0.4.0-rc.1` checked in an isolated web host (admission, `/auto`, live projection, gate/approval bridge via audit readback). **A real model turn still needs a route credential in the isolated home.** |
+| `0.3.x` | `0.3.0-rc.1` macOS CLI and `0.3.0-rc.2` Windows desktop host service/event inspection; no full Windows model turn. |
+| `0.4.0-rc.1` | Isolated web host: bundle admission, `/auto`, live projection, gate/approval bridge via audit readback. **A real model turn still needs a route credential in the isolated home.** |
 
-- DSH `0.3+` rejects a bundle whose declared range does not accept the running version (`incompatible-version`) and skips the whole bundle. Patch-line prereleases (e.g. `0.3.1-rc.1`, `0.4.1-alpha.1`) are accepted when the host uses `{ includePrerelease: true }`.
-- Plugin-level gates (`npm test`, `test:flow`, `test:pathtrust`, `test:defaults`, `check:privacy`) run on Ubuntu Node 24 CI for every PR and push to `main` ([ci.yml](.github/workflows/ci.yml)). [dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml) probes both `alpha` and `next` dist-tags every 6 hours with tag-isolated tracking issues: a failure opens one, recovery comments and closes it, and a later regression opens a new one; [release.yml](.github/workflows/release.yml) publishes prereleases under `--tag next` and marks prerelease GitHub Releases accordingly.
-- Bug reports and pull requests are welcome at [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode). Full evidence and version history live in [`.plans/spec/dsh-automode-spec.md`](.plans/spec/dsh-automode-spec.md).
+DSH `0.3+` rejects a bundle whose declared range excludes the running version (`incompatible-version`). CI: [ci.yml](.github/workflows/ci.yml) (gates), [dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml) (probes `alpha` / `next` every 6 hours; a failure opens one tracking issue, green recovery comments and auto-closes it, a later regression opens a new one), [release.yml](.github/workflows/release.yml) (prereleases under `--tag next`). Bug reports and PRs: [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode).
 
 ## License
 
