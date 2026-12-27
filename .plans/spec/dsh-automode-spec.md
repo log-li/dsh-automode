@@ -314,7 +314,7 @@ src/
 | 编译与构建 | `npm run typecheck`、`npm run build` | 两版 PASS（改前 11 条 `ContentBlockMap` 错误 + 1 条 `agent/created` 返回类型错误全部清零） |
 | 单测与流程 | `npm test`、`test:flow`、`test:pathtrust`、`test:defaults`、`check:privacy`、`release:notes` | 两版全绿（含全部 151 条 smoke、41 条补丁自测与双版本信封回归） |
 | 最小 Cordis 宿主加载 | Cordis `Context.plugin(lib/index.js)` + `inst.dispose()` | 两版均注册 `tools/pre-execute`、`approval/request`、`agent/created`，clean dispose，exit 0 |
-| 隔离真机 `0.4.0-rc.1` web 宿主准入 | `--dump-config` 与实际启动独立端口的 web 宿主（HTTP 303 + `decisions.jsonl` boot 记录） | PASS：`@log.li/dsh-automode` 行正常注入，无 `incompatible-version`；`boot:dsh-automode` 落盘 |
+| 隔离真机 `0.4.0-rc.1` web 宿主准入 | `--dump-config` 与实际启动独立端口的 web 宿主（`decisions.jsonl` boot 记录；HTTP 303 当时现场观察，未另存日志） | PASS：`@log.li/dsh-automode` 行正常注入，无 `incompatible-version`；`boot:dsh-automode` 落盘 |
 | 活体投影与 `/auto` | 创建真实 agent 与 session，调用 `commands.execute(agent, '/auto')`，读 `ctx.sessionProjections.stateOf(session, 'permissions')` 与 `permissionPresets.current` | PASS：`Auto mode enabled.`，投影 `{preset:"auto-mode", sandbox:"workspace-write", approval:"ask", seeded:false}` |
 | 活体闸门与审批桥接 | 真实 `tools/pre-execute` 与 `approval/request` 事件，读回 `decisions.jsonl` | `rm -rf` 命中 deletion guard 写 `pre-execute-deny`；`ls /tmp` 命中 allow glob 写 `pre-execute-allow`；`/tmp` 越区 `write` 提权走 `curated allowPath` + `approval-bridge` → `allowed-once`；无路由未桥接调用 fail-closed 返回 `rejected` |
 | rc.1 相对 alpha.1 的 API 差异 | 比对 7 条 `dsh-*` `.d.ts` 与 manifest | 核心契约未变（`ContentBlockMap` 无 `tool-result`、legacy `effective*` 导出仍缺席、`agent/created` 签名不变）；模块增强目标从 `@deepseek-ai/dsh-llm` 迁到 `@deepseek-ai/dsh-llm/types`，`cordis` / `schemastery` 升到 `~4.3.0` / `~3.21.0`；typecheck 与全部门禁仍绿 |
@@ -696,7 +696,7 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 2. **PR CI（`.github/workflows/ci.yml`）与发布（`.github/workflows/release.yml`）职责分离**：
    - `ci.yml` 在 `pull_request`（目标 `main`）与 `push`（`main`）上用 Node 24 + `npm ci`（`package-lock.json` 锁定 `devDependencies` 与公共 npm 上的 `@deepseek-ai/*@0.1.0-rc.8`）运行自包含门禁：`check:privacy`、`typecheck`、`build` + `lib/` 同步断言（`git status --porcelain lib/` 为空）、`test`、`test:flow`、`test:pathtrust`、`test:defaults`、`release:notes`；依赖本机 DSH 宿主/会话日志/实时模型路由的 `test:compose`、`test:v4`、`test:intent`、`test:e2e` 仍在本地执行。
    - `release.yml` 刻意不装依赖、不跑构建/测试（直接消费随 git 提交的 `lib/`）→ 只**断言产物存在**（`lib/index.js` + `CHANGELOG.md`）→ `npm publish --provenance --ignore-scripts`（`--ignore-scripts` 跳过 `prepublishOnly` 的 `tsc`，否则缺 `@types/node` 会 TS2688）→ 自动创建/更新 GitHub Release（notes 由 `scripts/release-notes.mjs` 抽取，双语）。
-3. **npm 认证 = Trusted Publishing（OIDC）**：workflow 靠 `id-token: write`，**不设** `NODE_AUTH_TOKEN`/`registry-url`（设了会退回 token 认证或 `E404`；Node 24 是 `npm ≥ 11.5.1` 的前提）。**因此发版前置门禁**：`npm run build` 后 `lib/` 入库 + `ci.yml` 绿 + 本机 `npm test`（含 `smoke.test.mjs` peer-range 门禁 + 补丁自测）及宿主相关 E2E（见上「E2E 门禁」）+ 独立模型家族 review + CHANGELOG 两半定稿。
+3. **npm 认证 = Trusted Publishing（OIDC）**：workflow 靠 `id-token: write`，**不设** `NODE_AUTH_TOKEN`/`registry-url`（设了会退回 token 认证或 `E404`；Node 24 是 `npm ≥ 11.5.1` 的前提）。**因此发版前置门禁**：`npm run build` 后 `lib/` 入库 + `ci.yml` 绿 + 本机 `npm test`（含 `smoke.test.mjs` peer-range 门禁 + 补丁自测 + `workflow-guard.test.mjs` 双标签矩阵与预发布门禁）及宿主相关 E2E（见上「E2E 门禁」）+ 独立模型家族 review + CHANGELOG 两半定稿。
 4. 发布前按全局规则完成 code review 后 push tag（流程见全局规则，措辞不落本公开文档）。
 5. **★ 发布后必做：issue 闭环（2026-11-04 补入 SOP）**——「发布完成」= 产物上线 **且** 对应 issue 已回复并关闭 **且** 贡献者已登记，三者缺一不算完成：
    - 发布前先 `gh issue list --state open`，确认本次改动对应哪条 issue，并把它的验收要点落到 E2E 证据表；
@@ -724,7 +724,7 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
   - 测试夹具（`smoke.test.mjs`、`bridge-flow-check.mjs`、`e2e-path-trust.mjs`、`e2e-defaults-bands.mjs`）：模拟旧内核时按实装导出决定断言，0.4 无 legacy fold 导出则由夹具注入事件折叠的 `sessionProjections`，覆盖面不删；`smoke.test.mjs` peer 门禁扩展为双线与 cordis/schemastery 双模式矩阵，并钉住 patch 线预发布与 `4.0.0-alpha.1` / `5.0.0-alpha.1` 边界。
   - 巡检与发布：`.github/workflows/dsh-alpha-canary.yml` 改为 `alpha` + `next` 双标签矩阵（按标签隔离并发组、沙箱与 tracking issue）；`.github/workflows/release.yml` 对预发布版本加 `--tag next`，避免 `latest` 被 RC 覆盖。
 - **验证边界**：基线 `0.3.x`、隔离沙箱 `0.4.0-alpha.1` / `0.4.0-rc.1` 全部门禁绿；隔离真机 `0.4.0-rc.1` web 宿主完成准入、`/auto`、投影、闸门与审批桥接；真实模型回合待补隔离凭据。
-- **验证边界**：基线 `0.3.x` 与隔离沙箱 `0.4.0-alpha.1`（正常 `npm install` 无 `ERESOLVE`、typecheck、build、test、flow、pathtrust、defaults、privacy、release:notes、最小 Cordis 宿主加载探针）全绿；**真实 DSH 0.4 web 宿主端到端未做**。
+- **巡检与发布加固**：`dsh-alpha-canary.yml` 的矩阵在无 `inputs.*` 的 `schedule` 下也必须产出 `["alpha","next"]`（由 `scripts/workflow-guard.test.mjs` 模拟四种情形断言）；`release.yml` 对预发布包加 `--tag next`、对预发布 GitHub Release 加 `--prerelease`（create 另加 `--latest=false`），并校验推送的 `v*` tag 与 `package.json` 版本一致。
 
 ### v0.18.3（2026-12-19，issue #8）：保留内置权限模式原生名称 + 安装/启用实时刷新目录
 

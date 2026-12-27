@@ -49,7 +49,8 @@ src/
   classifier.ts       两阶段分类器（预筛 + 结构化裁决 + 鲁棒解析 + 裁决缓存签名）
   prompt.ts / rules.ts / cache.ts / breaker.ts / bridge.ts / permission-state.ts / config.ts / log.ts
 lib/                  构建产物（**入库**，运行时读这里）
-scripts/              smoke / patch-icon（图标补丁自测）/ bridge-flow / compose-entries / path-trust /
+scripts/              smoke / patch-icon（图标补丁自测）/ workflow-guard（canary 矩阵与发布门禁回归）/
+                      bridge-flow / compose-entries / path-trust /
                       e2e-defaults-bands（$defaults 展开在闸门层的红绿自测）/
                       privacy-check / release-notes / e2e（含 e2e-v4-migration、e2e-intent-envelopes）
                       + fixtures/（意图窗口回归用的真实抓取信封）
@@ -64,7 +65,8 @@ patches/              可选的本地补丁脚本（**随 npm 包发布**）：d
 npm run build         # src → lib；**lib/ 入库，改 src 后必须 build 并一起提交**
 npm run typecheck
 npm test              # smoke（含 README 政策措辞守卫 + CHANGELOG 当前版本段守卫 + Release notes 双语断言 +
-                      # peerDependencies semver 双模式门禁 + tracked 树隐私断言）+ 补丁自测（scripts/patch-icon.test.mjs）
+                      # peerDependencies semver 双模式门禁 + tracked 树隐私断言）+ 补丁自测（scripts/patch-icon.test.mjs）+
+                      # workflow-guard（scripts/workflow-guard.test.mjs：canary schedule/dispatch 矩阵与 release prerelease 判定）
 npm run test:patch    # 单独跑补丁自测：合成 fixture + 本机真实 DSH 产物副本（apply/幂等/native 与
                       # already patched 判定/node --check/篡改红对照）
 npm run test:flow     # approval 桥接流程

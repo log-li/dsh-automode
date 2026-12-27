@@ -58,8 +58,10 @@ jobs:
       fail-fast: false
       # An explicit target_version is one version, so probe it on a single tag
       # (next by default) instead of creating duplicate issues under both tags.
+      # On `schedule`, inputs.* are null: the final fallback MUST be both tags,
+      # never format() over a null input (which would produce [""]).
       matrix:
-        tag: ${{ fromJSON(inputs.target_version && (inputs.target_tag == 'alpha' && '["alpha"]' || '["next"]') || (inputs.target_tag == 'all' && '["alpha","next"]' || format('["{0}"]', inputs.target_tag))) }}
+        tag: ${{ fromJSON(inputs.target_version && (inputs.target_tag == 'alpha' && '["alpha"]' || '["next"]') || (inputs.target_tag == 'alpha' && '["alpha"]' || inputs.target_tag == 'next' && '["next"]' || '["alpha","next"]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
