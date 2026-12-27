@@ -11,14 +11,16 @@ DSH 生态插件：**自主审批（auto mode）**——确定性频带 + pre-ex
 - **host 半边插件，无 client 半边**：`package.json` 的 `dsh.bundle.patch: ./cordis.patch.yml` 挂载自身，
   加入 profile 的 `dsh.profile.bundles` 即生效。**同一入口只能有一条注册路径**——bundle 路径与
   `cordis.patch.yml` 里手写 `insert` 不得同时存在（`duplicate loader entry id` 会启动即崩）。
-- **peer 范围**：`@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0`。`0.2.x` 已实测（`0.2.1-rc.2`），
-  `0.3.x` 已实测（`0.3.0-rc.1` macOS CLI 与 `0.3.0-rc.2` Windows 桌面版）。**`≥0.4.0` 未验证**——只有对新内核实测通过后才上调（见 spec §版本支持声明）。
+- **peer 范围**：`@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`；
+  `@deepseek-ai/cordis` 为 `^4.0.1 || >=4.2.2-alpha.1 <5`，`@deepseek-ai/schemastery` 为 `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`。
+  `0.2.x` 已实测（`0.2.1-rc.2`），`0.3.x` 已实测（`0.3.0-rc.1` macOS CLI 与 `0.3.0-rc.2` Windows 桌面版）；
+  `0.4.0-alpha.1` 与 `0.4.0-rc.1` 已在隔离沙箱完成编译、单测、桥接流与最小 Cordis 宿主加载探针；隔离真实 `0.4.0-rc.1` web 宿主已验准入、`/auto`、活体投影、闸门频带与审批桥接（审计读回），**真实模型回合仍缺隔离实例凭据**（见 spec §版本支持声明）。
   宿主对 bundle 的要求是**拒绝式**：范围不接受运行版本时，DSH 3 会报 `incompatible-version` 并跳过整个 bundle，
   所以上界落后一个主线 = 插件整个不加载，而不是少一行。
   **硬规约（扩界防复发，v0.18.2 / issue #7）**：每次把 `@deepseek-ai/dsh-*` `peerDependencies` 放宽到新的
   minor/major 版本线（如 `0.3.x`、`0.4.x`）时，**必须同时追加该版本线自身的预发布下界分支**
-  （如 `|| >=0.3.0-alpha.1 <0.4.0-0`），确保**不带 `{ includePrerelease: true }` 的默认 `semver.satisfies`**
-  同样接受该线预发布（仅写 `<0.4.0-0` 时因缺少 `0.3.0-*` comparator 会被默认 `node-semver` 拒掉）；
+  （如 `|| >=0.3.0-alpha.1 <0.4.0-0`、`|| >=0.4.0-alpha.1 <0.5.0-0`），确保**不带 `{ includePrerelease: true }` 的默认 `semver.satisfies`**
+  同样接受该线预发布（仅写 `<0.4.0-0` / `<0.5.0-0` 时因缺少对应 `0.*.0-*` comparator 会被默认 `node-semver` 拒掉）；
   发布前必须通过 `npm test`（`smoke.test.mjs` peer-range 门禁）双模式核验。
 - **权限事实双探测**：`0.1.0-rc.6–0.1.4.x` 读会话事件日志，`≥0.1.5-rc.1` 读会话权限投影；
   兼容层用 namespace-import + 运行时 `typeof` 探测，**不在模块加载期假定宿主导出存在**
@@ -47,7 +49,8 @@ src/
   classifier.ts       两阶段分类器（预筛 + 结构化裁决 + 鲁棒解析 + 裁决缓存签名）
   prompt.ts / rules.ts / cache.ts / breaker.ts / bridge.ts / permission-state.ts / config.ts / log.ts
 lib/                  构建产物（**入库**，运行时读这里）
-scripts/              smoke / patch-icon（图标补丁自测）/ bridge-flow / compose-entries / path-trust /
+scripts/              smoke / patch-icon（图标补丁自测）/ workflow-guard（canary 矩阵与发布门禁回归）/
+                      bridge-flow / compose-entries / path-trust /
                       e2e-defaults-bands（$defaults 展开在闸门层的红绿自测）/
                       privacy-check / release-notes / e2e（含 e2e-v4-migration、e2e-intent-envelopes）
                       + fixtures/（意图窗口回归用的真实抓取信封）
@@ -62,7 +65,8 @@ patches/              可选的本地补丁脚本（**随 npm 包发布**）：d
 npm run build         # src → lib；**lib/ 入库，改 src 后必须 build 并一起提交**
 npm run typecheck
 npm test              # smoke（含 README 政策措辞守卫 + CHANGELOG 当前版本段守卫 + Release notes 双语断言 +
-                      # peerDependencies semver 双模式门禁 + tracked 树隐私断言）+ 补丁自测（scripts/patch-icon.test.mjs）
+                      # peerDependencies semver 双模式门禁 + tracked 树隐私断言）+ 补丁自测（scripts/patch-icon.test.mjs）+
+                      # workflow-guard（scripts/workflow-guard.test.mjs：canary schedule/dispatch 矩阵与 release prerelease 判定）
 npm run test:patch    # 单独跑补丁自测：合成 fixture + 本机真实 DSH 产物副本（apply/幂等/native 与
                       # already patched 判定/node --check/篡改红对照）
 npm run test:flow     # approval 桥接流程

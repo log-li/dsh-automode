@@ -13,9 +13,11 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           # 必须是 Node 24：**npm 可信发布（OIDC）要求 npm ≥ 11.5.1**，Node 22 自带
           # npm 10.x → 根本不会尝试 OIDC，直接 ENEEDAUTH（2026-09-12 实测）。
@@ -34,8 +36,18 @@ jobs:
       - name: Verify release artifacts
         run: |
           test -f lib/index.js || { echo "lib/index.js missing — run npm run build before tagging"; exit 1; }
-          echo "publishing version: $(node -p 'require("./package.json").version')"
+          VER="$(node -p 'require("./package.json").version')"
+          echo "publishing version: $VER"
           test -f CHANGELOG.md || { echo "CHANGELOG.md missing"; exit 1; }
+          # A pushed v* tag must match the version being published. On
+          # workflow_dispatch GITHUB_REF_NAME is a branch name, so skip there.
+          TAG="${GITHUB_REF_NAME:-}"
+          case "$TAG" in
+            v*) if [ "$TAG" != "v$VER" ]; then
+                  echo "tag $TAG does not match package.json version v$VER" >&2
+                  exit 1
+                fi ;;
+          esac
 
       - name: Publish to npm (trusted publishing / OIDC; provenance signs the tarball)
         # ⚠ 这里**不能**设 `NODE_AUTH_TOKEN`（哪怕是 `${{ secrets.NPM_TOKEN }}`）：
@@ -47,7 +59,16 @@ jobs:
         # `lib/` 产物；若不跳过 `prepublishOnly`，无 `node_modules` 时 `tsc` 会因缺
         # `@types/node` 报 TS2688（2026-09-12 实测）。上方 “Verify release artifacts”
         # 已断言产物存在，因此发布这一步不需要重新构建。
-        run: npm publish --provenance --ignore-scripts
+        # A prerelease version (e.g. x.y.z-rc.1) must NOT move `latest`:
+        # `npm publish` defaults to `latest` even for prereleases unless --tag
+        # is given, which would overwrite the stable dist-tag for every user.
+        # Stable versions keep the default `latest` tag unchanged.
+        run: |
+          VER="$(node -p 'require("./package.json").version')"
+          case "$VER" in
+            *-*) npm publish --provenance --ignore-scripts --tag next ;;
+            *)   npm publish --provenance --ignore-scripts ;;
+          esac
 
       - name: Create GitHub Release with changelog
         env:
@@ -63,9 +84,18 @@ jobs:
           # 因为「从本版本切到下一版本」落在英文半区，Release 页一度只有英文。
           # `npm test` 有断言钉住「抽出的 notes 必须同时含中英两组标题」。
           node scripts/release-notes.mjs "$VER" > /tmp/release-notes.md
+          # Prereleases must be marked as such on GitHub too; gh does not
+          # infer --prerelease from the version string. Stable versions keep
+          # the default release flags (eligible for Latest).
           if gh release view "$VER" >/dev/null 2>&1; then
-            gh release edit "$VER" --title "Release $VER" --notes-file /tmp/release-notes.md
+            case "$VER" in
+              *-*) gh release edit "$VER" --title "Release $VER" --notes-file /tmp/release-notes.md --prerelease ;;
+              *)   gh release edit "$VER" --title "Release $VER" --notes-file /tmp/release-notes.md ;;
+            esac
             echo "release existed — notes updated"
           else
-            gh release create "$VER" --title "Release $VER" --notes-file /tmp/release-notes.md
+            case "$VER" in
+              *-*) gh release create "$VER" --title "Release $VER" --notes-file /tmp/release-notes.md --prerelease --latest=false ;;
+              *)   gh release create "$VER" --title "Release $VER" --notes-file /tmp/release-notes.md ;;
+            esac
           fi

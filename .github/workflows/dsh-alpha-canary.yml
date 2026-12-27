@@ -2,9 +2,11 @@ name: dsh-alpha-canary
 
 # Periodic compatibility canary for upcoming @deepseek-ai/dsh releases.
 #
-# State / de-duplication: the single tracking issue labelled `dsh-canary` is
-# the only state store (HTML marker `<!-- dsh-canary-state: {...} -->` in its
-# body). No status file is committed to main, so git history stays clean.
+# Both `alpha` and `next` dist-tags are probed independently in a matrix. Each
+# tag keeps its own concurrency group, isolated sandbox directory, tracking
+# issue title and HTML state marker (`<!-- dsh-canary-state: {...} -->`), so a
+# scheduled alpha run and a next/RC run never overwrite each other's state.
+# No status file is committed to main, so git history stays clean.
 # GitHub Actions Cache is intentionally NOT used for state: it expires after
 # 7 days of misses and is isolated per branch/ref, so it can silently forget a
 # reported version and cause repeated issues.
@@ -28,10 +30,10 @@ on:
   workflow_dispatch:
     inputs:
       target_tag:
-        description: 'npm dist-tag to probe (ignored when target_version is set)'
+        description: 'npm dist-tag(s) to probe (ignored when target_version is set: next is used)'
         type: choice
-        options: [alpha, next]
-        default: alpha
+        options: [all, alpha, next]
+        default: all
       target_version:
         description: 'Optional explicit @deepseek-ai/dsh version, e.g. 0.4.0-alpha.1'
         type: string
@@ -45,12 +47,21 @@ permissions:
   contents: read
   issues: write
 
-concurrency:
-  group: ${{ github.workflow }}-${{ inputs.target_tag || 'alpha' }}-${{ inputs.target_version || 'scheduled' }}
-  cancel-in-progress: false
-
 jobs:
   canary:
+    name: canary (${{ matrix.tag }})
+    # Job-level so each matrix tag has its own concurrency group.
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.tag }}-${{ inputs.target_version || 'scheduled' }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      # An explicit target_version is one version, so probe it on a single tag
+      # (next by default) instead of creating duplicate issues under both tags.
+      # On `schedule`, inputs.* are null: the final fallback MUST be both tags,
+      # never format() over a null input (which would produce [""]).
+      matrix:
+        tag: ${{ fromJSON(inputs.target_version && (inputs.target_tag == 'alpha' && '["alpha"]' || '["next"]') || (inputs.target_tag == 'alpha' && '["alpha"]' || inputs.target_tag == 'next' && '["next"]' || '["alpha","next"]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -69,7 +80,7 @@ jobs:
       - name: Detect target version
         id: detect
         env:
-          TARGET_TAG: ${{ inputs.target_tag || 'alpha' }}
+          TARGET_TAG: ${{ matrix.tag }}
           TARGET_VERSION: ${{ inputs.target_version || '' }}
         run: node .github/scripts/dsh-alpha-canary.mjs detect --tag "$TARGET_TAG" --version-input "$TARGET_VERSION" >> "$GITHUB_OUTPUT"
 
@@ -78,7 +89,7 @@ jobs:
         continue-on-error: true
         env:
           TARGET_VERSION: ${{ steps.detect.outputs.version }}
-          OUT: ${{ runner.temp }}/canary-peer.json
+          OUT: ${{ runner.temp }}/canary-${{ matrix.tag }}-peer.json
         run: node .github/scripts/dsh-alpha-canary.mjs peer --version "$TARGET_VERSION" --out "$OUT"
 
       - name: Install target in isolated sandbox
@@ -86,16 +97,16 @@ jobs:
         continue-on-error: true
         env:
           TARGET_VERSION: ${{ steps.detect.outputs.version }}
-          SANDBOX: ${{ runner.temp }}/dsh-canary-sandbox
-          OUT: ${{ runner.temp }}/canary-install.json
+          SANDBOX: ${{ runner.temp }}/dsh-canary-${{ matrix.tag }}-sandbox
+          OUT: ${{ runner.temp }}/canary-${{ matrix.tag }}-install.json
         run: node .github/scripts/dsh-alpha-canary.mjs install --version "$TARGET_VERSION" --dir "$SANDBOX" --out "$OUT"
 
       - name: Verify typecheck, build, tests, and minimal host load
         id: verify
         continue-on-error: true
         env:
-          SANDBOX: ${{ runner.temp }}/dsh-canary-sandbox
-          OUT: ${{ runner.temp }}/canary-verify.json
+          SANDBOX: ${{ runner.temp }}/dsh-canary-${{ matrix.tag }}-sandbox
+          OUT: ${{ runner.temp }}/canary-${{ matrix.tag }}-verify.json
         run: node .github/scripts/dsh-alpha-canary.mjs verify --dir "$SANDBOX" --out "$OUT"
 
       - name: Summarize and sync tracking issue
@@ -104,9 +115,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET_VERSION: ${{ steps.detect.outputs.version }}
           TARGET_TAG: ${{ steps.detect.outputs.tag }}
-          PEER: ${{ runner.temp }}/canary-peer.json
-          INSTALL: ${{ runner.temp }}/canary-install.json
-          VERIFY: ${{ runner.temp }}/canary-verify.json
+          PEER: ${{ runner.temp }}/canary-${{ matrix.tag }}-peer.json
+          INSTALL: ${{ runner.temp }}/canary-${{ matrix.tag }}-install.json
+          VERIFY: ${{ runner.temp }}/canary-${{ matrix.tag }}-verify.json
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
@@ -118,4 +129,4 @@ jobs:
             --verify "$VERIFY" \
             --run-url "$RUN_URL" \
             --dry-run "$DRY_RUN" \
-            --out "${RUNNER_TEMP}/canary-body.md"
+            --out "${RUNNER_TEMP}/canary-${TARGET_TAG}-body.md"

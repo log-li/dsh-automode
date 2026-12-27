@@ -39,6 +39,15 @@ const ctx = {
   },
   inject() {},
   get() { return undefined; },
+  // The live 0.4 host reads the permissions projection; 0.4 also removed the
+  // legacy event-fold exports, so the fixture supplies the same fold itself.
+  sessionProjections: {
+    stateOf(target, key) {
+      return key === 'permissions' && target === session
+        ? { preset: 'auto-mode', sandbox: null, approval: null }
+        : undefined;
+    },
+  },
 };
 
 // ---- auto-mode session/agent ----

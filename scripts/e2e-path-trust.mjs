@@ -49,6 +49,16 @@ const ctx = {
   get() {
     return undefined;
   },
+  // DSH 0.4 reads permission facts from the projection (its legacy event-fold
+  // exports are gone); fold the fixture's event log the same way the host does.
+  sessionProjections: {
+    stateOf(target, key) {
+      if (key !== 'permissions' || !Array.isArray(target?.events)) return undefined;
+      let preset = null;
+      for (const e of target.events) if (e.type === 'permission/preset') preset = e.data.preset;
+      return { preset, sandbox: null, approval: null };
+    },
+  },
 };
 
 const TRUSTED = '/tmp/trusted/';
