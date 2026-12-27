@@ -47,7 +47,16 @@ jobs:
         # `lib/` 产物；若不跳过 `prepublishOnly`，无 `node_modules` 时 `tsc` 会因缺
         # `@types/node` 报 TS2688（2026-09-12 实测）。上方 “Verify release artifacts”
         # 已断言产物存在，因此发布这一步不需要重新构建。
-        run: npm publish --provenance --ignore-scripts
+        # A prerelease version (e.g. x.y.z-rc.1) must NOT move `latest`:
+        # `npm publish` defaults to `latest` even for prereleases unless --tag
+        # is given, which would overwrite the stable dist-tag for every user.
+        # Stable versions keep the default `latest` tag unchanged.
+        run: |
+          VER="$(node -p 'require("./package.json").version')"
+          case "$VER" in
+            *-*) npm publish --provenance --ignore-scripts --tag next ;;
+            *)   npm publish --provenance --ignore-scripts ;;
+          esac
 
       - name: Create GitHub Release with changelog
         env:

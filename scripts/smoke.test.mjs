@@ -1705,8 +1705,22 @@ test('every @deepseek-ai/dsh-* peer satisfies both default semver and includePre
     '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0',
     '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0',
   ];
-  const includePrereleaseAccepted = [...defaultAccepted, '0.2.2-rc.5'];
-  const rejected = ['0.5.0-alpha.1', '0.5.0'];
+  // Patch-line prereleases have no [0,3,1]-* / [0,4,1]-* comparator in the
+  // range, so default semver rejects them and host includePrerelease accepts
+  // them (same documented pattern as 0.2.2-rc.5).
+  const patchLinePrereleases = ['0.3.1-rc.1', '0.4.1-alpha.1'];
+  const includePrereleaseAccepted = [...defaultAccepted, '0.2.2-rc.5', ...patchLinePrereleases];
+  const rejected = ['0.5.0-alpha.1', '0.5.0', '4.0.0-alpha.1', '5.0.0-alpha.1'];
+
+  for (const ver of patchLinePrereleases) {
+    for (const [name, range] of peers) {
+      assert.equal(
+        semver.satisfies(ver, range),
+        false,
+        `${name} (${range}) must reject ${ver} in default semver mode`,
+      );
+    }
+  }
 
   for (const [name, range] of peers) {
     for (const ver of defaultAccepted) {
@@ -1738,13 +1752,13 @@ test('every @deepseek-ai/dsh-* peer satisfies both default semver and includePre
   }
 });
 
-test('cordis and schemastery peers accept 0.4.0-alpha.1 core deps in both modes', () => {
+test('cordis and schemastery peers accept 0.4 alpha/rc core deps in both modes', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const cases = [
-    ['@deepseek-ai/cordis', ['4.0.1', '4.2.1', '4.2.2-alpha.3', '4.2.2-rc.1'], '5.0.0-alpha.1'],
-    ['@deepseek-ai/schemastery', ['3.18.0', '3.20.1', '3.20.2-alpha.3'], '4.0.0-alpha.1'],
+    ['@deepseek-ai/cordis', ['4.0.1', '4.2.1', '4.2.2-alpha.3', '4.2.2-rc.1', '4.3.0'], ['4.0.0-alpha.1', '5.0.0-alpha.1'], '4.2.1-alpha.1'],
+    ['@deepseek-ai/schemastery', ['3.18.0', '3.20.1', '3.20.2-alpha.3', '3.21.0'], ['4.0.0-alpha.1', '4.0.0'], '3.19.0-alpha.1'],
   ];
-  for (const [name, accepted, rejected] of cases) {
+  for (const [name, accepted, rejected, prereleaseOnly] of cases) {
     const range = pkg.peerDependencies[name];
     for (const ver of accepted) {
       assert.equal(semver.satisfies(ver, range), true, `${name} (${range}) default must accept ${ver}`);
@@ -1754,11 +1768,20 @@ test('cordis and schemastery peers accept 0.4.0-alpha.1 core deps in both modes'
         `${name} (${range}) includePrerelease must accept ${ver}`,
       );
     }
-    assert.equal(semver.satisfies(rejected, range), false, `${name} (${range}) default must reject ${rejected}`);
+    for (const ver of rejected) {
+      assert.equal(semver.satisfies(ver, range), false, `${name} (${range}) default must reject ${ver}`);
+      assert.equal(
+        semver.satisfies(ver, range, { includePrerelease: true }),
+        false,
+        `${name} (${range}) includePrerelease must reject ${ver}`,
+      );
+    }
+    // Older-line prereleases fall under the base comparator only with includePrerelease.
+    assert.equal(semver.satisfies(prereleaseOnly, range), false, `${name} (${range}) default must reject ${prereleaseOnly}`);
     assert.equal(
-      semver.satisfies(rejected, range, { includePrerelease: true }),
-      false,
-      `${name} (${range}) includePrerelease must reject ${rejected}`,
+      semver.satisfies(prereleaseOnly, range, { includePrerelease: true }),
+      true,
+      `${name} (${range}) includePrerelease must accept ${prereleaseOnly}`,
     );
   }
 });

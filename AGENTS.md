@@ -14,7 +14,7 @@ DSH 生态插件：**自主审批（auto mode）**——确定性频带 + pre-ex
 - **peer 范围**：`@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`；
   `@deepseek-ai/cordis` 为 `^4.0.1 || >=4.2.2-alpha.1 <5`，`@deepseek-ai/schemastery` 为 `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`。
   `0.2.x` 已实测（`0.2.1-rc.2`），`0.3.x` 已实测（`0.3.0-rc.1` macOS CLI 与 `0.3.0-rc.2` Windows 桌面版）；
-  `0.4.0-alpha.1` 已在隔离沙箱完成编译、单测、桥接流与最小 Cordis 宿主加载探针，**真实 DSH 0.4 web 宿主端到端仍待验证**（见 spec §版本支持声明）。
+  `0.4.0-alpha.1` 与 `0.4.0-rc.1` 已在隔离沙箱完成编译、单测、桥接流与最小 Cordis 宿主加载探针；隔离真实 `0.4.0-rc.1` web 宿主已验准入、`/auto`、活体投影、闸门频带与审批桥接（审计读回），**真实模型回合仍缺隔离实例凭据**（见 spec §版本支持声明）。
   宿主对 bundle 的要求是**拒绝式**：范围不接受运行版本时，DSH 3 会报 `incompatible-version` 并跳过整个 bundle，
   所以上界落后一个主线 = 插件整个不加载，而不是少一行。
   **硬规约（扩界防复发，v0.18.2 / issue #7）**：每次把 `@deepseek-ai/dsh-*` `peerDependencies` 放宽到新的
