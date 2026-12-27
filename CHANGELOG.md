@@ -2,6 +2,19 @@
 
 All notable changes to **@log.li/dsh-automode** since the previous release (0.12.0).
 
+## [0.19.0-rc.1] — 2026-12-27
+
+### Added
+- **Support for `@deepseek-ai/dsh@0.4.0-rc.1`, while keeping `0.3.x` dual compatibility.** All seven `@deepseek-ai/dsh-*` peer ranges now accept `0.4.0-alpha.1` through `0.4.x` with an explicit prerelease lower-bound branch; `cordis` and `schemastery` carry matching branches for 0.4's core dependencies (`~4.3.0` / `~3.21.0`). The legacy v3 `tool-result` block is declared locally and narrowed through `unknown`, the `agent/created` listener returns `undefined` synchronously, and permission facts continue to use runtime probing plus `ctx.sessionProjections.stateOf`. Decision logic is unchanged.
+
+### Changed
+- **Isolated `0.4.0-rc.1` web-host core E2E verified**: bundle admission, `/auto`, live `permissions` projection, `tools/pre-execute` deny/allow bands, and the allowPath approval bridge (`allowed-once`), confirmed via audit readback. Baseline `0.3.x` and isolated `0.4.0-alpha.1` / `0.4.0-rc.1` sandboxes pass all gates.
+- **Canary now probes both `alpha` and `next`** in a tag-isolated matrix; the release workflow publishes prereleases with `--tag next`, marks prerelease GitHub Releases with `--prerelease` (`--latest=false` on create), and checks that a pushed `v*` tag matches `package.json`.
+- **Both English and Chinese READMEs simplified by over 50%**, keeping install commands, badges, screenshots, the full configuration reference, commands, and a concise compatibility matrix.
+
+### Notes
+- A real model turn on `0.4.0-rc.1` still needs a route credential in the isolated home, so it has not been run. This is a prerelease published under `next`; `latest` stays on `0.18.3`.
+
 ## [0.18.3] — 2026-12-19
 
 ### Fixed
@@ -176,6 +189,19 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 # 更新日志（Changelog）
 
 **@log.li/dsh-automode** 自上次发布（0.12.0）以来的全部变更。
+
+## [0.19.0-rc.1] — 2026-12-27
+
+### 新增
+- **支持 `@deepseek-ai/dsh@0.4.0-rc.1`，同时保持 `0.3.x` 双版本兼容。** 七条 `@deepseek-ai/dsh-*` peer 范围追加 `0.4.x` 预发布下界分支；`cordis` 与 `schemastery` 同步覆盖 0.4 核心依赖（`~4.3.0` / `~3.21.0`）。本地声明旧版 v3 `tool-result` 块并经 `unknown` 安全收窄，`agent/created` 监听器同步返回 `undefined`，权限事实继续走运行时探测与 `ctx.sessionProjections.stateOf`。裁决逻辑未变。
+
+### 变更
+- **隔离 `0.4.0-rc.1` web 宿主核心链路验证通过**：bundle 准入、`/auto`、活体 `permissions` 投影、`tools/pre-execute` 拒绝/放行频带与 allowPath 审批桥接（`allowed-once`），均由审计日志读回。基线 `0.3.x` 与隔离 `0.4.0-alpha.1` / `0.4.0-rc.1` 沙箱全部门禁通过。
+- **巡检同时覆盖 `alpha` 与 `next`**（按标签隔离并发组与 tracking issue）；发布工作流以 `--tag next` 发布预发布包，为预发布 GitHub Release 加 `--prerelease`（创建时另加 `--latest=false`），并校验 `v*` tag 与 `package.json` 版本一致。
+- **中英 README 各精简 50% 以上**，保留安装命令、徽章、截图、完整配置说明、命令与简洁兼容矩阵。
+
+### 说明
+- `0.4.0-rc.1` 的真实模型回合仍需为隔离实例配置模型路由凭据，因此尚未运行。本版为预发布，以 `next` 标签发布，`latest` 仍保持 `0.18.3`。
 
 ## [0.18.3] — 2026-12-19
 
