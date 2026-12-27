@@ -236,7 +236,7 @@ src/
 | `0.4.0-alpha.1` / `0.4.0-rc.1` | 支持；`0.4.0-rc.1` 在隔离 web 宿主验了 bundle 准入、`/auto`、活体投影与闸门/审批桥接（审计读回）。**真实模型回合仍需为隔离 home 单独配置模型路由凭据。** |
 
 - DSH `0.3+` 会拒绝声明范围不接受当前版本的 bundle（`incompatible-version`）并跳过整个 bundle。patch 线预发布（如 `0.3.1-rc.1`、`0.4.1-alpha.1`）在宿主启用 `{ includePrerelease: true }` 时接受。
-- 插件层门禁（`npm test`、`test:flow`、`test:pathtrust`、`test:defaults`、`check:privacy`）在每次 PR 与推送到 `main` 时于 Ubuntu Node 24 CI 运行（[ci.yml](.github/workflows/ci.yml)）。[dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml) 每 6 小时同时巡检 `alpha` 与 `next` 两个 dist-tag，按标签隔离 tracking issue；[release.yml](.github/workflows/release.yml) 将预发布以 `--tag next` 发布并把预发布 GitHub Release 标为 prerelease。
+- 插件层门禁（`npm test`、`test:flow`、`test:pathtrust`、`test:defaults`、`check:privacy`）在每次 PR 与推送到 `main` 时于 Ubuntu Node 24 CI 运行（[ci.yml](.github/workflows/ci.yml)）。[dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml) 每 6 小时同时巡检 `alpha` 与 `next` 两个 dist-tag，按标签隔离 tracking issue：变红开单、恢复变绿评论并自动关闭、再次变红新建；[release.yml](.github/workflows/release.yml) 将预发布以 `--tag next` 发布并把预发布 GitHub Release 标为 prerelease。
 - 欢迎在 [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode) 提交 issue 或 PR。完整验证证据与版本历史见 [`.plans/spec/dsh-automode-spec.md`](.plans/spec/dsh-automode-spec.md)。
 
 ## 许可证
