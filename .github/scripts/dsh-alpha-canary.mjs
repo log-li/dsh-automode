@@ -1,6 +1,8 @@
 /**
  * dsh-alpha-canary helper — version detection, dual-mode peer check,
- * isolated install/verify, sanitized report, and single tracking issue sync.
+ * isolated install/verify, sanitized report, and tag-isolated tracking issue sync.
+ * An incompatible run opens an issue; recovery comments and closes it, so a
+ * later regression opens a fresh issue instead of reusing a closed one.
  *
  * All external strings (npm version, logs, release notes, gh JSON) travel via
  * argv/env/files and child_process array args — never concatenated into a shell.
@@ -438,9 +440,6 @@ function listTrackingIssues() {
 function isOpen(i) {
   return String(i?.state || '').toLowerCase() === 'open';
 }
-function isClosed(i) {
-  return String(i?.state || '').toLowerCase() === 'closed';
-}
 function syncIssue(body, status, tag, version, dryRun) {
   if (dryRun) {
     console.log('dry_run=true — skipping label/issue writes');
@@ -449,24 +448,22 @@ function syncIssue(body, status, tag, version, dryRun) {
   ensureLabel();
   const all = listTrackingIssues();
   const sameTag = all.filter((i) => parseMarker(i.body)?.tag === tag);
-  // Only an OPEN tracking issue may be edited/commented. Closed issues are
-  // read for dedup of an already-resolved exact version, never reused.
+  // Only an OPEN tracking issue may be edited/commented. Recovered issues are
+  // closed and never reused: a later regression (same or new version) opens a
+  // fresh issue instead.
   const existing = sameTag
     .filter(isOpen)
     .sort((a, b) => b.number - a.number)[0];
   if (!existing) {
     if (status !== 'incompatible') return { action: 'none', reason: 'compatible and no open tracking issue' };
-    const alreadyClosed = sameTag.filter(isClosed).some((i) => {
-      const m = parseMarker(i.body);
-      return m && m.version === version && m.status === status;
-    });
-    if (alreadyClosed) return { action: 'skip', reason: 'same failure already closed by a human' };
     const file = writeTempBody(body);
-    gh(['issue', 'create', '--title', `DSH canary: ${tag} ${version} incompatible`, '--label', 'dsh-canary', '--body-file', file]);
+    gh(['issue', 'create', '--title', `DSH canary: ${tag} ${version} incompatible`, '--label', LABEL, '--body-file', file]);
     return { action: 'created' };
   }
   const prev = parseMarker(existing.body);
-  if (prev && prev.version === version && prev.status === status) {
+  // A compatible OPEN issue means a previous close failed after the recovery
+  // comment: retry closing without posting the comment a second time.
+  if (prev && prev.version === version && prev.status === status && status === 'incompatible') {
     return { action: 'skip', reason: 'already reported for this version and status' };
   }
   const file = writeTempBody(body);
@@ -474,9 +471,15 @@ function syncIssue(body, status, tag, version, dryRun) {
     ? `DSH canary: ${tag} ${version} incompatible`
     : `DSH canary: ${tag} ${version} compatible (was incompatible)`;
   gh(['issue', 'edit', String(existing.number), '--title', title, '--body-file', file]);
-  if (status === 'compatible' && prev?.status === 'incompatible') {
-    const commentFile = writeTempBody(`Canary is compatible for \`${tag} ${version}\`. Leaving this issue open for a human decision.`);
-    gh(['issue', 'comment', String(existing.number), '--body-file', commentFile]);
+  if (status === 'compatible') {
+    if (prev?.status !== 'compatible') {
+      const commentFile = writeTempBody(
+        `Canary recovered and is compatible for \`${tag} ${version}\`. Closing this tracking issue; a future regression will open a new one.`,
+      );
+      gh(['issue', 'comment', String(existing.number), '--body-file', commentFile]);
+    }
+    gh(['issue', 'close', String(existing.number)]);
+    return { action: 'closed', number: existing.number };
   }
   return { action: 'updated', number: existing.number };
 }

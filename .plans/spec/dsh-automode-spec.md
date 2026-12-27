@@ -715,6 +715,11 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 
 ## 变更历史
 
+### 未发布草稿（`feat/canary-auto-close`）：canary 恢复变绿自动关闭 tracking issue
+
+- **决策（Logan 批准）**：取消「恢复变绿保留 open 等人工决定」，改为自动闭环——变红创建按标签隔离的 open issue；恢复变绿时发一次含 `tag` / `version` 的恢复评论，更新 title 与 body 的 `dsh-canary-state` marker，并执行 `gh issue close`。后续持续变绿且无 open issue 时静默；同版本或新版本再次变红则新建 issue，不复用已关闭 issue。
+- **实现与门禁**：`.github/scripts/dsh-alpha-canary.mjs` 的 `syncIssue` 删除 `alreadyClosed` 去重并在恢复路径关闭；`scripts/workflow-guard.test.mjs` 新增 stub `gh` + `--dry-run` 生命周期回归（red→green close、green→green silent、同/新版本再变红、alpha/next 隔离、dry-run）与 `issues: write` 权限断言；README(en/zh) 同步一句话。若 `close` 偶发失败，下一次变绿只补关、不重发评论。已验：`actionlint`、`node --check`、`npm test`、`npm run check:privacy`；未写 GitHub，待跨家族独立 review 后推进。
+
 ### 未发布草稿（`feat/dsh-0.4-compat`，关联 issue #10）：适配 `@deepseek-ai/dsh@0.4.0-rc.1`，兼顾 0.3.x 双兼容
 
 - **根因**：`0.4.0-alpha.1` 从 `ContentBlockMap` 移除 `tool-result`、移除 `effectivePermissionPreset` / `effectiveSandboxMode` / `effectiveApprovalPolicy` 导出，并把 `agent/created` 监听器签名收紧为 `undefined | Promise<undefined>`；同时 7 条 `dsh-*` peer 上界 `<0.4.0-0` 会令宿主拒绝整个 bundle，cordis / schemastery 的核心依赖也升级到预发布线。
