@@ -11,20 +11,22 @@ DSH 生态插件：**自主审批（auto mode）**——确定性频带 + pre-ex
 - **host 半边插件，无 client 半边**：`package.json` 的 `dsh.bundle.patch: ./cordis.patch.yml` 挂载自身，
   加入 profile 的 `dsh.profile.bundles` 即生效。**同一入口只能有一条注册路径**——bundle 路径与
   `cordis.patch.yml` 里手写 `insert` 不得同时存在（`duplicate loader entry id` 会启动即崩）。
-- **peer 范围**：`@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`；
-  `@deepseek-ai/cordis` 为 `^4.0.1 || >=4.2.2-alpha.1 <5`，`@deepseek-ai/schemastery` 为 `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`。
-  `0.2.x` 已实测（`0.2.1-rc.2`），`0.3.x` 已实测（`0.3.0-rc.1` macOS CLI 与 `0.3.0-rc.2` Windows 桌面版）；
-  `0.4.0-alpha.1` 与 `0.4.0-rc.1` 已在隔离沙箱完成编译、单测、桥接流与最小 Cordis 宿主加载探针；隔离真实 `0.4.0-rc.1` web 宿主已验准入、`/auto`、活体投影、闸门频带与审批桥接（审计读回），**真实模型回合仍缺隔离实例凭据**（见 spec §版本支持声明）。
-  宿主对 bundle 的要求是**拒绝式**：范围不接受运行版本时，DSH 3 会报 `incompatible-version` 并跳过整个 bundle，
+- **peer 范围（0.20.0+ 仅面向 `@deepseek-ai/dsh@0.4.x`）**：7 条 `@deepseek-ai/dsh-*` 为 `>=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`；
+  `@deepseek-ai/cordis` 为 `~4.3.0`，`@deepseek-ai/schemastery` 为 `~3.21.0`（与 `0.4.0-rc.2` 的依赖要求一致）。
+  `0.4.0-alpha.1`、`0.4.0-rc.1`、`0.4.0-rc.2` 已在隔离沙箱/真机 web 宿主验证（见 spec §版本支持声明）；
+  `0.3.x` 及更早宿主不再支持，用户应安装 `@log.li/dsh-automode@0.19.0`。
+  宿主对 bundle 的要求是**拒绝式**：范围不接受运行版本时，DSH 会报 `incompatible-version` 并跳过整个 bundle，
   所以上界落后一个主线 = 插件整个不加载，而不是少一行。
   **硬规约（扩界防复发，v0.18.2 / issue #7）**：每次把 `@deepseek-ai/dsh-*` `peerDependencies` 放宽到新的
-  minor/major 版本线（如 `0.3.x`、`0.4.x`）时，**必须同时追加该版本线自身的预发布下界分支**
-  （如 `|| >=0.3.0-alpha.1 <0.4.0-0`、`|| >=0.4.0-alpha.1 <0.5.0-0`），确保**不带 `{ includePrerelease: true }` 的默认 `semver.satisfies`**
-  同样接受该线预发布（仅写 `<0.4.0-0` / `<0.5.0-0` 时因缺少对应 `0.*.0-*` comparator 会被默认 `node-semver` 拒掉）；
+  minor/major 版本线（如 `0.4.x`）时，**必须同时追加该版本线自身的预发布下界分支**
+  （如 `|| >=0.4.0-alpha.1 <0.5.0-0`），确保**不带 `{ includePrerelease: true }` 的默认 `semver.satisfies`**
+  同样接受该线预发布（仅写 `<0.5.0-0` 时因缺少对应 `0.*.0-*` comparator 会被默认 `node-semver` 拒掉）；
+  `0.4.1` 预发布线另显式追加 `|| >=0.4.1-alpha.1 <0.5.0-0`，默认模式也接受 `0.4.1-alpha.1`；
+  更后续的 patch 线预发布（如 `0.4.2-alpha.1`）按默认 `node-semver` 规则仍需宿主 `{ includePrerelease: true }`；
   发布前必须通过 `npm test`（`smoke.test.mjs` peer-range 门禁）双模式核验。
-- **权限事实双探测**：`0.1.0-rc.6–0.1.4.x` 读会话事件日志，`≥0.1.5-rc.1` 读会话权限投影；
-  兼容层用 namespace-import + 运行时 `typeof` 探测，**不在模块加载期假定宿主导出存在**
-  （宿主移除 legacy 导出会直接拖垮整个 plugin tree）。
+- **权限事实**：只读会话权限投影 `ctx.sessionProjections.stateOf(session, 'permissions')`（无事件日志回退）；
+  权限 setter 用 namespace-import + 运行时 `typeof` 探测，**不在模块加载期假定宿主导出存在**
+  （宿主移除导出会直接拖垮整个 plugin tree）。
 
 ## 硬约束（违反即偏离 spec）
 
@@ -52,7 +54,8 @@ lib/                  构建产物（**入库**，运行时读这里）
 scripts/              smoke / patch-icon（图标补丁自测）/ workflow-guard（canary 矩阵与发布门禁回归）/
                       bridge-flow / compose-entries / path-trust /
                       e2e-defaults-bands（$defaults 展开在闸门层的红绿自测）/
-                      privacy-check / release-notes / e2e（含 e2e-v4-migration、e2e-intent-envelopes）
+                      privacy-check（工作树 + origin/main..HEAD 历史扫描，含 privacy-check.test.mjs）/
+                      release-notes（双语抽取 + 过程词硬门禁，含 release-notes.test.mjs）/ e2e（含 e2e-v4-migration、e2e-intent-envelopes）
                       + fixtures/（意图窗口回归用的真实抓取信封）
                       + e2e-isolated-home.sh（★ 隔离实例一体机：setup/key-link/doctor/launch/reset）
                       + e2e-drive/（dev-only 驱动插件：真回合 + 活体 deriveMessages + 红对照）
@@ -66,7 +69,8 @@ npm run build         # src → lib；**lib/ 入库，改 src 后必须 build �
 npm run typecheck
 npm test              # smoke（含 README 政策措辞守卫 + CHANGELOG 当前版本段守卫 + Release notes 双语断言 +
                       # peerDependencies semver 双模式门禁 + tracked 树隐私断言）+ 补丁自测（scripts/patch-icon.test.mjs）+
-                      # workflow-guard（scripts/workflow-guard.test.mjs：canary schedule/dispatch 矩阵与 release prerelease 判定）
+                      # workflow-guard（scripts/workflow-guard.test.mjs：canary schedule/dispatch 矩阵与 release prerelease 判定）+
+                      # release-notes 过程词红绿门禁 + privacy-check 历史扫描红绿门禁
 npm run test:patch    # 单独跑补丁自测：合成 fixture + 本机真实 DSH 产物副本（apply/幂等/native 与
                       # already patched 判定/node --check/篡改红对照）
 npm run test:flow     # approval 桥接流程
@@ -88,10 +92,15 @@ npm run release:notes
   **简洁优先**：只写「变化了什么、对使用者意味着什么」，**不写工作过程**（验证步骤、日志证据、
   测试计数、review 轮次、内部函数名与文件名一律归 spec 与 commit）。
 - **Release notes 必须双语**：抽取逻辑只此一份 = `scripts/release-notes.mjs`，workflow 与手动刷新都调它
-  （不要另写切片命令）；`npm test` 有断言钉死。
-- **隐私门禁在 commit 前**（git 历史不可撤销，事后中性化抹不掉旧 commit）：`npm run check:privacy`；
+  （不要另写切片命令）；`npm test` 有断言钉死。**过程词硬门禁**：抽取结果命中 E2E / 验证过程 /
+  测试计数 / CI / 凭据 / dist-tag 等内部话术即 exit 1 并点名命中规则；`release.yml` 在 publish 前用
+  `--check` 跑同一校验，红绿用例见 `scripts/release-notes.test.mjs`。
+- **隐私门禁在 commit 前**（git 历史不可撤销，事后中性化抹不掉旧 commit）：`npm run check:privacy`
+  扫描工作树 + `origin/main..HEAD` 每个 commit 的 message 与新增 diff 行（本机路径/用户名/主机名、密钥 token、
+  内部路由/模型/工具名；允许 `/Users/<user>`、`/Users/x`、`/Users/you` 等占位符）；
   `.githooks/pre-commit` 以 `--staged` 在同一道闸拦截（每 clone 启用一次：
-  `git config core.hooksPath .githooks`）。**写文档时不要粘贴含本机绝对路径的原始输出**
+  `git config core.hooksPath .githooks`），CI 与 release workflow 均以 `fetch-depth: 0` 运行全量检查，
+  红绿用例见 `scripts/privacy-check.test.mjs`。**写文档时不要粘贴含本机绝对路径的原始输出**
   （真机证据改写为 `~`、`/Users/<user>` 或占位符）。
 - **文档 == 行为**：语义 / 行为 / 配置变化 → 逐段重读 README 中英 + CHANGELOG 对应段；能被测试卡住的
   就不要靠记忆（`npm test` 已有机械守卫）。
@@ -123,6 +132,7 @@ git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
 
 `.github/workflows/release.yml`：**发布工作流刻意不装依赖、不重跑构建/测试**，直接发布已提交的 `lib/` 产物
 （`ci.yml` 已在 PR/`main` 上通过 `package-lock.json` 安装公开依赖并运行全部非宿主测试）→ 只断言 `lib/index.js` 与 `CHANGELOG.md` 存在
+→ `node scripts/release-notes.mjs --check` 校验过程词 + `npm run check:privacy` 校验工作树与历史
 → `npm publish --provenance --ignore-scripts`（跳过 `prepublishOnly` 的 `tsc`，避免无 `node_modules` 时重编）
 → 自动创建 GitHub Release（notes 由 `scripts/release-notes.mjs` 从 CHANGELOG 抽取，双语）。
 **局部与活体质量门仍在本机**：发布前置 = `npm run build` 后 `lib/` 入库 + `npm test`（含 `smoke.test.mjs` peer-range 门禁 + 补丁自测）绿 +

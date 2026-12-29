@@ -49,14 +49,10 @@ const ctx = {
   get() {
     return undefined;
   },
-  // DSH 0.4 reads permission facts from the projection (its legacy event-fold
-  // exports are gone); fold the fixture's event log the same way the host does.
+  // The host reads permission facts from the durable `permissions` projection.
   sessionProjections: {
     stateOf(target, key) {
-      if (key !== 'permissions' || !Array.isArray(target?.events)) return undefined;
-      let preset = null;
-      for (const e of target.events) if (e.type === 'permission/preset') preset = e.data.preset;
-      return { preset, sandbox: null, approval: null };
+      return key === 'permissions' ? target?.permissions : undefined;
     },
   },
 };
@@ -64,17 +60,14 @@ const ctx = {
 const TRUSTED = '/tmp/trusted/';
 apply(ctx, { allowPaths: [TRUSTED] });
 
-const mkSession = (preset) => {
-  const events = [{ type: 'permission/preset', data: { preset } }];
-  return {
-    id: `e2e-${preset}`,
-    get events() { return events; },
-    append() {},
-    header: { cwd: '/workspace' },
-    requestHeader: () => ({ config: {} }),
-    deriveMessages: () => [],
-  };
-};
+const mkSession = (preset) => ({
+  id: `e2e-${preset}`,
+  permissions: { preset, sandbox: null, approval: null },
+  append() {},
+  header: { cwd: '/workspace' },
+  requestHeader: () => ({ config: {} }),
+  deriveMessages: () => [],
+});
 
 function makeAgent(preset) {
   const agent = {

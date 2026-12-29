@@ -2,6 +2,11 @@
 
 All notable changes to **@log.li/dsh-automode** since the previous release (0.12.0).
 
+## [Unreleased]
+
+### Changed
+- Minimum host is now `@deepseek-ai/dsh@0.4.x`; `0.3.x` and earlier are no longer supported. Users on older hosts should install `@log.li/dsh-automode@0.19.0`.
+
 ## [0.19.0] — 2026-12-29
 
 ### Changed
@@ -194,6 +199,11 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 # 更新日志（Changelog）
 
 **@log.li/dsh-automode** 自上次发布（0.12.0）以来的全部变更。
+
+## [Unreleased]
+
+### 变更
+- 最低宿主版本提升至 `@deepseek-ai/dsh@0.4.x`，不再支持 `0.3.x` 及更早宿主。仍在使用旧宿主请安装 `@log.li/dsh-automode@0.19.0`。
 
 ## [0.19.0] — 2026-12-29
 

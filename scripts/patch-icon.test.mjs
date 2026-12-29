@@ -4,14 +4,14 @@
  *
  * The patch edits built DSH artifacts inside `node_modules`, so the tests run it
  * as a child process against a **synthetic** `HOME` whose profile tree carries
- * exactly the anchors of the DSH 0.1.7-rc.2 line — hermetic, no real install is
+ * exactly the anchors of the DSH 0.4.x line — hermetic, no real install is
  * touched, and the fixtures double as the written-down anchor contract.
  *
  * Two host fixtures exist on purpose: `HOST_PRISTINE` (no `icon` support, the
- * shape every 0.1.7/0.2.x release ships) and `HOST_NATIVE` (the anchor output
- * already present, as a DSH release that supports preset `icon` itself would
- * ship it). The second one is what tells `natively supported` apart from
- * `already patched` — a distinction that only the backup sidecar can settle.
+ * shape 0.4.0-rc.2 ships) and `HOST_NATIVE` (the anchor output already present,
+ * as a DSH release that supports preset `icon` itself would ship it). The second
+ * one is what tells `natively supported` apart from `already patched` — a
+ * distinction that only the backup sidecar can settle.
  *
  * The adaptive checks at the end run against the **real** `HOME` and derive
  * their expectations from the bytes on disk (marker present? sidecar present?)
@@ -36,7 +36,7 @@ const CLIENT_MARKER_TEXT = 'dsh-automode: icon patch'
 /** Marker a patched *or* a natively-supporting host artifact contains. */
 const HOST_MARKER_TEXT = '...spec.icon !== void 0 ? { icon: spec.icon } : {}'
 
-/** Minimal stand-in for `dsh-permission-presets/lib/index.js` (0.1.7-rc.2 shape). */
+/** Minimal stand-in for `dsh-permission-presets/lib/index.js` (0.4.x shape). */
 const HOST_PRISTINE = `import z from "@deepseek-ai/schemastery";
 class PermissionPresetService {
 	static Config = z.object({
@@ -60,63 +60,13 @@ class PermissionPresetService {
 export { PermissionPresetService };
 `
 
-/** Minimal stand-in for `dsh-client-ui-permission-presets/lib/client.js` (0.1.7-rc.2 shape). */
-const CLIENT_PRISTINE = `window.__ModuleLoader__.load({
-	id: "@deepseek-ai/dsh-client-ui-permission-presets",
-	factory: (require) => {
-		const permissionGlyphs = new Map([["read-only", readOnlyGlyph]]);
-		function permissionGlyph(value) {
-			return permissionGlyphs.get(value);
-		}
-		function PermissionSelect({ catalog, selection }) {
-			const currentValue = selection.currentValue;
-			const current = catalog.options.find((option) => option.value === currentValue);
-			const items = catalog.options.map((option) => {
-				const icon = permissionGlyph(option.value);
-				return {
-					id: option.value,
-					...icon === void 0 ? {} : { icon }
-				};
-			});
-			return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				permissionGlyph(currentValue) !== void 0 && (0, react_jsx_runtime.jsx)("span", {
-					className: PermissionSelect_module_css_default.triggerIcon,
-					"aria-hidden": true,
-					children: permissionGlyph(currentValue)
-				}),
-				items
-			] });
-		}
-		return { PermissionSelect };
-	}
-});
-`
-
 /**
- * The same picker as it ships minified — the shape `dsh-client-ui-permission-presets`
- * `lib/client.js` has from `0.2.2-rc.5` on (no spaces or newlines inside the
- * functions; the anchors are the exact bytes on disk). Kept next to
- * `CLIENT_PRISTINE` so both anchor shapes this script declares stay written down
- * as a contract.
+ * Surface-keyed minified shape shipped by `dsh-client-ui-permission-presets`
+ * `lib/client.js` on 0.4.x: `permissionGlyph` takes `(value, surface)` with
+ * backtick literals `` `menu` `` and `` `trigger` ``. The anchors are the exact
+ * bytes on disk.
  */
-const CLIENT_MINIFIED =
-	'window.__ModuleLoader__.load({id:`@deepseek-ai/dsh-client-ui-permission-presets`,factory:require=>{' +
-	'let react_jsx_runtime=require("react/jsx-runtime");' +
-	'const permissionGlyphs=new Map([[`read-only`,(0,react_jsx_runtime.jsx)(PermissionIconReadOnlyRegular,{})]]);' +
-	'function permissionGlyph(value){return permissionGlyphs.get(value)}' +
-	'function PermissionSelect({catalog,selection}){const currentValue=selection.currentValue;' +
-	'const current=catalog.options.find(option=>option.value===currentValue);' +
-	'const items=catalog.options.map(option=>{const icon=permissionGlyph(option.value);' +
-	'return{id:option.value,label:option.value,...icon===void 0?{}:{icon}}});' +
-	'return(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[' +
-	'permissionGlyph(currentValue)!==void 0&&(0,react_jsx_runtime.jsx)("span",{"aria-hidden":true,children:permissionGlyph(currentValue)}),' +
-	'items]})}return{PermissionSelect}}});\n'
-
-/**
- * Surface-keyed minified shape shipped from `0.3.0-rc.1` on: `permissionGlyph`
- * takes `(value, surface)` with backtick literals `` `menu` `` and `` `trigger` ``.
- */
-const CLIENT_MINIFIED_SURFACE =
+const CLIENT_PRISTINE =
 	'window.__ModuleLoader__.load({id:`@deepseek-ai/dsh-client-ui-permission-presets`,factory:require=>{' +
 	'let react_jsx_runtime=require("react/jsx-runtime");' +
 	'const permissionGlyphs=new Map([[`read-only`,{menu:(0,react_jsx_runtime.jsx)(PermissionIconReadOnlyRegular,{}),trigger:(0,react_jsx_runtime.jsx)(PermissionIconReadOnlyMedium,{})}]]);' +
@@ -195,7 +145,7 @@ const hostPath = (home, profile = 'web') =>
 const clientPath = (home, profile = 'web') =>
 	join(home, '.dsh', 'profiles', profile, 'node_modules', '@deepseek-ai', CLIENT_PKG, 'lib', 'client.js')
 
-const tree = (host = HOST_PRISTINE, client = CLIENT_PRISTINE, version = '0.1.7-rc.2') => ({
+const tree = (host = HOST_PRISTINE, client = CLIENT_PRISTINE, version = '0.4.0-rc.2') => ({
 	web: {
 		[HOST_PKG]: { file: join('lib', 'index.js'), version, content: host },
 		[CLIENT_PKG]: { file: join('lib', 'client.js'), version, content: client },
@@ -221,9 +171,10 @@ const lineFor = (out, pkg) =>
 			host.includes('icon: z.string()') &&
 			host.includes('...spec.icon !== void 0 ? { icon: spec.icon } : {}') &&
 			client.includes('dsh-automode: icon patch') &&
-			client.includes('const icon = optionGlyph(option);') &&
-			client.includes('optionGlyph(current)') &&
-			client.includes('function optionGlyph(option)'),
+			client.includes('function optionGlyph(option,surface){') &&
+			client.includes('return permissionGlyph(option!=null?option.value:"",surface)}') &&
+			client.includes('const icon=optionGlyph(option,`menu`)') &&
+			client.includes('optionGlyph(current,`trigger`)'),
 		`exit=${code}`,
 	)
 	record(
@@ -242,8 +193,8 @@ const lineFor = (out, pkg) =>
 	}
 	record(
 		'apply: injected client glyph is self-contained (no private primitives symbol)',
-		client.includes('viewBox: "0 0 16 16"') &&
-			client.includes('stroke: "currentColor"') &&
+		client.includes('viewBox:"0 0 16 16"') &&
+			client.includes('stroke:"currentColor"') &&
 			!client.includes('shieldOutline'),
 	)
 
@@ -267,65 +218,19 @@ const lineFor = (out, pkg) =>
 }
 
 // ---------------------------------------------------------------------------
-// 1b. Minified client bundle (0.2.2-rc.5+): the same edits against the minified
-//     anchor shape. The readable-source anchors must not be required here, and a
-//     shape this script does not know must still be reported rather than guessed.
-// ---------------------------------------------------------------------------
-{
-	const home = makeHome(tree(HOST_PRISTINE, CLIENT_MINIFIED, '0.2.2-rc.5'))
-	const { code, out } = run(home)
-	const client = readFileSync(clientPath(home), 'utf8')
-	record(
-		'minified client: patched on the minified shape, helper + both call sites rewritten',
-		code === 0 &&
-			/patched/.test(lineFor(out, CLIENT_PKG)) &&
-			out.includes('anchor shape: minified bundle (0.2.2-rc.5+)') &&
-			client.includes('dsh-automode: icon patch') &&
-			client.includes('function optionGlyph(option){') &&
-			client.includes('const icon=optionGlyph(option)') &&
-			client.includes('optionGlyph(current)') &&
-			!client.includes('shieldOutline'),
-		`exit=${code}`,
-	)
-	record('minified client: the patched artifact still parses (node --check)', nodeCheck(clientPath(home)).ok)
-	const applied = readFileSync(clientPath(home), 'utf8')
-	const second = run(home)
-	record(
-		'minified client: rerun reports "already patched" and rewrites nothing',
-		second.code === 0 &&
-			/already patched/.test(lineFor(second.out, CLIENT_PKG)) &&
-			readFileSync(clientPath(home), 'utf8') === applied,
-		`exit=${second.code}`,
-	)
-
-	const broken = CLIENT_MINIFIED.replace('const icon=permissionGlyph(option.value)', 'const icon=build()')
-	const brokenHome = makeHome(tree(HOST_PRISTINE, broken, '0.2.2-rc.5'))
-	const missed = run(brokenHome)
-	record(
-		'minified client, tampered anchor: reported as a miss, byte-identical, exit 1',
-		missed.code === 1 &&
-			readFileSync(clientPath(brokenHome), 'utf8') === broken &&
-			!existsSync(`${clientPath(brokenHome)}${BACKUP_SUFFIX}`) &&
-			missed.out.includes('ANCHORS NOT FOUND') &&
-			missed.out.includes('minified bundle (0.2.2-rc.5+)'),
-		`exit=${missed.code}`,
-	)
-}
-
-// ---------------------------------------------------------------------------
-// 1c. Surface-keyed minified client bundle (0.3.0-rc.1+): permissionGlyph takes
+// 1b. Surface-keyed minified client bundle (0.4.x): permissionGlyph takes
 //     `(value, surface)` (`menu` / `trigger`). Built-in fallback keeps the
 //     surface parameter while host-declared icons render the shield+path SVG.
 // ---------------------------------------------------------------------------
 {
-	const home = makeHome(tree(HOST_PRISTINE, CLIENT_MINIFIED_SURFACE, '0.3.0-rc.1'))
+	const home = makeHome(tree(HOST_PRISTINE, CLIENT_PRISTINE, '0.4.0-rc.2'))
 	const { code, out } = run(home)
 	const client = readFileSync(clientPath(home), 'utf8')
 	record(
-		'minified surface client (0.3.0-rc.1+): patched on the surface shape, helper + both call sites rewritten',
+		'minified surface client (0.4.x): patched on the surface shape, helper + both call sites rewritten',
 		code === 0 &&
 			/patched/.test(lineFor(out, CLIENT_PKG)) &&
-			out.includes('anchor shape: minified bundle (0.3.0-rc.1+)') &&
+			out.includes('anchor shape: minified bundle (0.4.x)') &&
 			client.includes('dsh-automode: icon patch') &&
 			client.includes('function optionGlyph(option,surface){') &&
 			client.includes('return permissionGlyph(option!=null?option.value:"",surface)}') &&
@@ -334,7 +239,7 @@ const lineFor = (out, pkg) =>
 			!client.includes('shieldOutline'),
 		`exit=${code}`,
 	)
-	record('minified surface client (0.3.0-rc.1+): the patched artifact still parses (node --check)', nodeCheck(clientPath(home)).ok)
+	record('minified surface client (0.4.x): the patched artifact still parses (node --check)', nodeCheck(clientPath(home)).ok)
 	const applied = readFileSync(clientPath(home), 'utf8')
 	{
 		let captured
@@ -366,7 +271,7 @@ const lineFor = (out, pkg) =>
 		const gReadOnlyTrig = captured.optionGlyph({ value: 'read-only' }, 'trigger')
 		const gDefaultTrig = captured.optionGlyph({ value: 'default' }, 'trigger')
 		record(
-			'minified surface client (0.3.0-rc.1+): runtime optionGlyph executes cleanly across icon/fallback/surface cases',
+			'minified surface client (0.4.x): runtime optionGlyph executes cleanly across icon/fallback/surface cases',
 			gMenuIcon?.type === 'svg' &&
 				gTrigIcon?.type === 'svg' &&
 				gMenuIcon?.props?.children?.[1]?.props?.d === 'M1 1Z' &&
@@ -379,23 +284,23 @@ const lineFor = (out, pkg) =>
 	}
 	const second = run(home)
 	record(
-		'minified surface client (0.3.0-rc.1+): rerun reports "already patched" and rewrites nothing',
+		'minified surface client (0.4.x): rerun reports "already patched" and rewrites nothing',
 		second.code === 0 &&
 			/already patched/.test(lineFor(second.out, CLIENT_PKG)) &&
 			readFileSync(clientPath(home), 'utf8') === applied,
 		`exit=${second.code}`,
 	)
 
-	const broken = CLIENT_MINIFIED_SURFACE.replace('const icon=permissionGlyph(option.value,`menu`)', 'const icon=build()')
-	const brokenHome = makeHome(tree(HOST_PRISTINE, broken, '0.3.0-rc.1'))
+	const broken = CLIENT_PRISTINE.replace('const icon=permissionGlyph(option.value,`menu`)', 'const icon=build()')
+	const brokenHome = makeHome(tree(HOST_PRISTINE, broken, '0.4.0-rc.2'))
 	const missed = run(brokenHome)
 	record(
-		'minified surface client (0.3.0-rc.1+), tampered anchor: reported as a miss, byte-identical, exit 1',
+		'minified surface client (0.4.x), tampered anchor: reported as a miss, byte-identical, exit 1',
 		missed.code === 1 &&
 			readFileSync(clientPath(brokenHome), 'utf8') === broken &&
 			!existsSync(`${clientPath(brokenHome)}${BACKUP_SUFFIX}`) &&
 			missed.out.includes('ANCHORS NOT FOUND') &&
-			missed.out.includes('minified bundle (0.3.0-rc.1+)'),
+			missed.out.includes('minified bundle (0.4.x)'),
 		`exit=${missed.code}`,
 	)
 }
@@ -407,7 +312,7 @@ const lineFor = (out, pkg) =>
 //     The client half must still be handled in the same run.
 // ---------------------------------------------------------------------------
 {
-	const home = makeHome(tree(HOST_NATIVE, CLIENT_PRISTINE, '0.2.1-rc.2'))
+	const home = makeHome(tree(HOST_NATIVE, CLIENT_PRISTINE, '0.4.0-rc.2'))
 	const { code, out } = run(home)
 	record(
 		'native host: reported "natively supported" (never "already patched"), byte-identical, no sidecar written',
@@ -442,7 +347,7 @@ const lineFor = (out, pkg) =>
 }
 {
 	// Dry run on the same shape must not write and must not claim a host edit.
-	const home = makeHome(tree(HOST_NATIVE, CLIENT_PRISTINE, '0.2.1-rc.2'))
+	const home = makeHome(tree(HOST_NATIVE, CLIENT_PRISTINE, '0.4.0-rc.2'))
 	const { code, out } = run(home, ['--dry-run'])
 	record(
 		'native host, dry run: "natively supported" plus "would patch" for the client, nothing written',
@@ -460,7 +365,7 @@ const lineFor = (out, pkg) =>
 	// A sidecar left behind by some older generation cannot fake "already
 	// patched": the marker is ordinary DSH code, and this sidecar does not
 	// reproduce the file, so the verdict stays "natively supported".
-	const home = makeHome(tree(HOST_NATIVE, CLIENT_PRISTINE, '0.2.1-rc.2'))
+	const home = makeHome(tree(HOST_NATIVE, CLIENT_PRISTINE, '0.4.0-rc.2'))
 	writeFileSync(`${hostPath(home)}${BACKUP_SUFFIX}`, '// bytes from an older patched generation\n')
 	const { code, out } = run(home, ['--dry-run'])
 	record(
@@ -473,7 +378,7 @@ const lineFor = (out, pkg) =>
 	// The same stale sidecar through a REAL run, with byte assertions: neither the
 	// host file nor the stale sidecar may be touched, so a wrong verdict cannot
 	// also rewrite the evidence it was based on.
-	const home = makeHome(tree(HOST_NATIVE, CLIENT_PRISTINE, '0.2.1-rc.2'))
+	const home = makeHome(tree(HOST_NATIVE, CLIENT_PRISTINE, '0.4.0-rc.2'))
 	const stale = '// bytes from an older patched generation\n'
 	writeFileSync(`${hostPath(home)}${BACKUP_SUFFIX}`, stale)
 	const { code } = run(home)
@@ -489,8 +394,8 @@ const lineFor = (out, pkg) =>
 {
 	// Native host plus a client anchor that moved: the tail must not claim the
 	// client half is taken care of just because the host half is native.
-	const broken = CLIENT_PRISTINE.replace('const icon = permissionGlyph(option.value);', 'const icon = build();')
-	const home = makeHome(tree(HOST_NATIVE, broken, '0.2.1-rc.2'))
+	const broken = CLIENT_PRISTINE.replace('const icon=permissionGlyph(option.value,`menu`)', 'const icon=build()')
+	const home = makeHome(tree(HOST_NATIVE, broken, '0.4.0-rc.2'))
 	const { code, out } = run(home)
 	record(
 		'native host + client anchor miss: exit 1, tail never claims the client is patched',
@@ -512,7 +417,8 @@ const lineFor = (out, pkg) =>
 		'dry-run: reports would-patch, touches no file, writes no backup',
 		code === 0 &&
 			(out.match(/would patch/g) ?? []).length === 2 &&
-			out.includes('anchor shape: source-shaped bundle (0.1.7-rc.2 – 0.2.1)') &&
+			out.includes('anchor shape: minified bundle (0.4.x)') &&
+			out.includes('anchor shape: host artifact (0.4.x)') &&
 			readFileSync(hostPath(home), 'utf8') === HOST_PRISTINE &&
 			readFileSync(clientPath(home), 'utf8') === CLIENT_PRISTINE &&
 			!existsSync(`${hostPath(home)}${BACKUP_SUFFIX}`) &&
@@ -525,7 +431,7 @@ const lineFor = (out, pkg) =>
 // 4. Anchor mismatch is atomic per file: that file stays byte-identical
 // ---------------------------------------------------------------------------
 {
-	const broken = CLIENT_PRISTINE.replace('const icon = permissionGlyph(option.value);', 'const icon = build();')
+	const broken = CLIENT_PRISTINE.replace('const icon=permissionGlyph(option.value,`menu`)', 'const icon=build()')
 	const home = makeHome(tree(HOST_PRISTINE, broken))
 	const { code, out } = run(home)
 	record(
@@ -550,15 +456,15 @@ for (const [label, legacy] of [
 	[
 		'a shieldOutline reference (the previous generation)',
 		CLIENT_PRISTINE.replace(
-			'\t\tfunction permissionGlyph(value) {',
-			'\t\tfunction optionGlyph(option) {\n\t\t\treturn shieldOutline\n\t\t}\n\t\tfunction permissionGlyph(value) {',
+			'function permissionGlyph(value,surface){',
+			'function optionGlyph(option){return shieldOutline}\nfunction permissionGlyph(value,surface){',
 		),
 	],
 	[
 		'an unrecognized optionGlyph already defined',
 		CLIENT_PRISTINE.replace(
-			'\t\tfunction permissionGlyph(value) {',
-			'\t\tfunction optionGlyph(option) {\n\t\t\treturn option\n\t\t}\n\t\tfunction permissionGlyph(value) {',
+			'function permissionGlyph(value,surface){',
+			'function optionGlyph(option){return option}\nfunction permissionGlyph(value,surface){',
 		),
 	],
 ]) {
@@ -575,7 +481,7 @@ for (const [label, legacy] of [
 // 6. Older DSH lines are skipped without noise
 // ---------------------------------------------------------------------------
 {
-	const home = makeHome(tree('old host', 'old client', '0.1.2-rc.1'))
+	const home = makeHome(tree('old host', 'old client', '0.3.0-rc.5'))
 	const { code, out } = run(home)
 	record(
 		'older line: skipped quietly, exit 0, files untouched',
@@ -671,8 +577,7 @@ for (const [label, legacy] of [
 //    tampered copy is left byte-identical.
 //
 //    Expectations are derived from those bytes (marker? sidecar?), never from a
-//    version number: 0.1.7 installs are gone from some machines and 0.2.x is the
-//    line under test today.
+//    version number; only 0.4.x artifacts are considered.
 // ---------------------------------------------------------------------------
 const realArtifacts = () => {
 	const roots = []
@@ -689,7 +594,10 @@ const realArtifacts = () => {
 		const client = join(root, CLIENT_PKG, 'lib', 'client.js')
 		if (!existsSync(host) || !existsSync(client)) continue
 		try {
-			return { host, client, version: JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')).version }
+			const version = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')).version
+			const m = /^(\d+)\.(\d+)\./.exec(version)
+			if (m === null || Number(m[1]) !== 0 || Number(m[2]) < 4) continue
+			return { host, client, version }
 		} catch {
 			/* unreadable manifest — keep looking */
 		}
@@ -700,7 +608,7 @@ const realArtifacts = () => {
 {
 	const real = realArtifacts()
 	if (real === undefined) {
-		record('real install: host/client artifacts', true, 'SKIP — no permission-preset packages on this machine')
+		record('real install: host/client artifacts', true, 'SKIP — no 0.4.x permission-preset packages on this machine')
 	} else {
 		const sidecarOf = (file) =>
 			existsSync(`${file}${BACKUP_SUFFIX}`) ? readFileSync(`${file}${BACKUP_SUFFIX}`, 'utf8') : undefined
@@ -795,19 +703,11 @@ const realArtifacts = () => {
 		)
 
 		// c) tampered copy: reported, never written.
-		// The dropdown anchor differs by bundle shape: readable source through
-		// 0.2.1-rc.2, minified from 0.2.2-rc.5, surface-keyed minified from
-		// 0.3.0-rc.1. Tamper whichever shape this machine actually has so the red
-		// control keeps running across all lines.
-		const anchor = pristine.client.includes('const icon = permissionGlyph(option.value);')
-			? { find: 'const icon = permissionGlyph(option.value);', broken: 'const icon = build();' }
-			: pristine.client.includes('const icon=permissionGlyph(option.value,`menu`)')
-				? { find: 'const icon=permissionGlyph(option.value,`menu`)', broken: 'const icon=build()' }
-				: pristine.client.includes('const icon=permissionGlyph(option.value)')
-					? { find: 'const icon=permissionGlyph(option.value)', broken: 'const icon=build()' }
-					: undefined
+		const anchor = pristine.client.includes('const icon=permissionGlyph(option.value,`menu`)')
+			? { find: 'const icon=permissionGlyph(option.value,`menu`)', broken: 'const icon=build()' }
+			: undefined
 		if (anchor === undefined) {
-			record('real artifacts, tampered copy', true, 'SKIP — this client bundle has no dropdown anchor to tamper with')
+			record('real artifacts, tampered copy', true, 'SKIP — this 0.4.x client bundle has no dropdown anchor to tamper with')
 		} else {
 			const tampered = pristine.client.replace(anchor.find, anchor.broken)
 			const home2 = scratch(pristine.host, tampered)
@@ -897,7 +797,7 @@ const realArtifacts = () => {
 		record(
 			'live install: dry run agrees with what is on disk',
 			true,
-			'SKIP — no ≥0.1.7 permission-preset target on this machine',
+			'SKIP — no ≥0.4 permission-preset target on this machine',
 		)
 	} else {
 		record(
