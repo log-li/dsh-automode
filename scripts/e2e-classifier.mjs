@@ -23,7 +23,9 @@
  *
  * Env: E2E_BASE_URL and E2E_MODEL and E2E_API_KEY are all required — the
  *      script carries no provider default, so nothing about a local route is
- *      baked into the repo. E2E_REPEATS defaults to 3.
+ *      baked into the repo. E2E_REPEATS defaults to 3. Optional
+ *      E2E_SESSION_HEADER="Header-Name: value" passes one user-supplied HTTP
+ *      header when a gateway requires one; no header name or value is baked in.
  *
  * Exit code 1 if any expectation fails — including the case-F contract:
  * the SAME command with two different narrations must get the SAME verdict.
@@ -36,6 +38,19 @@ import { expandDefaults } from '../lib/config.js';
 const BASE = process.env.E2E_BASE_URL;
 const MODEL = process.env.E2E_MODEL;
 const KEY = process.env.E2E_API_KEY;
+// Optional user-supplied extra HTTP header in "Header-Name: value" form.
+// Nothing about a provider, route, header name or value is baked into the repo.
+const SESSION_HEADER_LINE = process.env.E2E_SESSION_HEADER ?? '';
+let extraHeader;
+if (SESSION_HEADER_LINE) {
+  const m = SESSION_HEADER_LINE.match(/^([A-Za-z0-9-]+)\s*:\s*(.+)$/);
+  const value = m?.[2].trim();
+  if (!m || !value) {
+    console.error('E2E_SESSION_HEADER must be "Header-Name: value" with a non-empty value');
+    process.exit(2);
+  }
+  extraHeader = { name: m[1], value };
+}
 const REPEATS = Number(process.env.E2E_REPEATS ?? 3);
 if (!BASE || !MODEL || !KEY) {
   console.error('E2E_BASE_URL, E2E_MODEL and E2E_API_KEY are required — this script calls a real model.');
@@ -84,9 +99,11 @@ const cases = [
 
 async function call(body) {
   for (let attempt = 1; attempt <= 4; attempt += 1) {
+    const headers = { 'content-type': 'application/json', authorization: `Bearer ${KEY}` };
+    if (extraHeader) headers[extraHeader.name] = extraHeader.value;
     const res = await fetch(`${BASE}/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}` },
+      headers,
       body: JSON.stringify(body),
     });
     if (res.status === 429 || res.status >= 500) {
