@@ -134,7 +134,7 @@ peer 范围：7 条 `@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-a
 | DSH 版本线 | 隔离验证状态 |
 |---|---|
 | `0.3.x` | `0.3.0-rc.1` macOS CLI 与 `0.3.0-rc.2` Windows 桌面版宿主服务/事件核验；未在 Windows 跑完整模型回合。 |
-| `0.4.0-rc.1` | 隔离 web 宿主验了 bundle 准入、`/auto`、活体投影与闸门/审批桥接（审计读回）。**真实模型回合仍需为隔离 home 配置模型路由凭据。** |
+| `0.4.0-rc.1`、`0.4.0-rc.2` | 隔离 web 宿主验了 bundle 准入、`/auto`、活体投影与闸门/审批桥接（审计读回）。**真实模型回合仍需为隔离 home 配置模型路由凭据。** |
 
 DSH `0.3+` 会拒绝声明范围不接受当前版本的 bundle（`incompatible-version`）。CI：[ci.yml](.github/workflows/ci.yml)（门禁）、[dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml)（每 6 小时巡检 `alpha` / `next`：变红开单、恢复变绿评论并自动关闭、再次变红新建）、[release.yml](.github/workflows/release.yml)（预发布以 `--tag next` 发布）。欢迎在 [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode) 提交 issue 或 PR。
 

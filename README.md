@@ -136,7 +136,7 @@ Peer ranges: 7 `@deepseek-ai/dsh-*` packages `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-a
 | DSH line | Isolated verification status |
 |---|---|
 | `0.3.x` | `0.3.0-rc.1` macOS CLI and `0.3.0-rc.2` Windows desktop host service/event inspection; no full Windows model turn. |
-| `0.4.0-rc.1` | Isolated web host: bundle admission, `/auto`, live projection, gate/approval bridge via audit readback. **A real model turn still needs a route credential in the isolated home.** |
+| `0.4.0-rc.1`, `0.4.0-rc.2` | Isolated web host: bundle admission, `/auto`, live projection, gate/approval bridge via audit readback. **A real model turn still needs a route credential in the isolated home.** |
 
 DSH `0.3+` rejects a bundle whose declared range excludes the running version (`incompatible-version`). CI: [ci.yml](.github/workflows/ci.yml) (gates), [dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml) (probes `alpha` / `next` every 6 hours; a failure opens one tracking issue, green recovery comments and auto-closes it, a later regression opens a new one), [release.yml](.github/workflows/release.yml) (prereleases under `--tag next`). Bug reports and PRs: [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode).
 

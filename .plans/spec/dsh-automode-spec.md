@@ -258,7 +258,7 @@ src/
 
 ## 版本支持声明
 
-**支持的 dsh 版本：`0.1.0-rc.6` – `0.4.x`（`0.4.0-rc.1` 已验至隔离真机 web 宿主）**（7 条 `@deepseek-ai/dsh-*` peer 范围 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`；`@deepseek-ai/cordis` 为 `^4.0.1 || >=4.2.2-alpha.1 <5`，`@deepseek-ai/schemastery` 为 `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`；实测 `0.2.1-rc.2`、`0.3.0-rc.1`（macOS CLI）、`0.3.0-rc.2`（Windows 桌面版与兼容校验）、`0.4.0-alpha.1` 与 `0.4.0-rc.1`（隔离沙箱 + 隔离真机 web 宿主，见下表））。**宿主的准入是拒绝式的**：`dsh ≥ 0.3` 用 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility` 判定，内部即 `semver.satisfies(runtime, range, { includePrerelease: true })`；不满足就报 `incompatible-version` 并**跳过整个 bundle**——上界落后一个主线等于插件整体不加载，而不是像 `0.2.x` 那样只少一行。同时在**不带 `{ includePrerelease: true }` 的默认 `node-semver`** 下，只写 `>=0.1.0-rc.6 <0.4.0-0` 会拒绝 `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2`，追加 `|| >=0.3.0-alpha.1 <0.4.0-0` 后仍会拒绝 `0.4.0-alpha.1` / `0.4.0-rc.1` / `0.4.0`（比较集里没有任何 `[0,4,0]-*` 预发布项）；继续追加 `|| >=0.4.0-alpha.1 <0.5.0-0` 后，两条线在默认 `semver` 解析与 `{ includePrerelease: true }` 下**双模式均通过**，且 `0.5.0-alpha.1` / `4.0.0-alpha.1` / `5.0.0-alpha.1` 在双模式下仍被拒绝（`0.2.x` 的预发布如 `0.2.2-rc.5` 以及 patch 线预发布 `0.3.1-rc.1` / `0.4.1-alpha.1` 仍依赖宿主的 `{ includePrerelease: true }`）；`dsh plugin add`（pnpm）在无预发布比较项的旧版本线上打 unmet peer 警告但照装（实测 12.4.1：`Issues with peer dependencies found` + exit 0）。
+**支持的 dsh 版本：`0.1.0-rc.6` – `0.4.x`（`0.4.0-rc.1` / `0.4.0-rc.2` 已验至隔离真机 web 宿主）**（7 条 `@deepseek-ai/dsh-*` peer 范围 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`；`@deepseek-ai/cordis` 为 `^4.0.1 || >=4.2.2-alpha.1 <5`，`@deepseek-ai/schemastery` 为 `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`；实测 `0.2.1-rc.2`、`0.3.0-rc.1`（macOS CLI）、`0.3.0-rc.2`（Windows 桌面版与兼容校验）、`0.4.0-alpha.1`、`0.4.0-rc.1` 与 `0.4.0-rc.2`（隔离沙箱 + 隔离真机 web 宿主，见下表））。**宿主的准入是拒绝式的**：`dsh ≥ 0.3` 用 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility` 判定，内部即 `semver.satisfies(runtime, range, { includePrerelease: true })`；不满足就报 `incompatible-version` 并**跳过整个 bundle**——上界落后一个主线等于插件整体不加载，而不是像 `0.2.x` 那样只少一行。同时在**不带 `{ includePrerelease: true }` 的默认 `node-semver`** 下，只写 `>=0.1.0-rc.6 <0.4.0-0` 会拒绝 `0.3.0-alpha.1` / `0.3.0-rc.1` / `0.3.0-rc.2`，追加 `|| >=0.3.0-alpha.1 <0.4.0-0` 后仍会拒绝 `0.4.0-alpha.1` / `0.4.0-rc.1` / `0.4.0`（比较集里没有任何 `[0,4,0]-*` 预发布项）；继续追加 `|| >=0.4.0-alpha.1 <0.5.0-0` 后，两条线在默认 `semver` 解析与 `{ includePrerelease: true }` 下**双模式均通过**，且 `0.5.0-alpha.1` / `4.0.0-alpha.1` / `5.0.0-alpha.1` 在双模式下仍被拒绝（`0.2.x` 的预发布如 `0.2.2-rc.5` 以及 patch 线预发布 `0.3.1-rc.1` / `0.4.1-alpha.1` 仍依赖宿主的 `{ includePrerelease: true }`）；`dsh plugin add`（pnpm）在无预发布比较项的旧版本线上打 unmet peer 警告但照装（实测 12.4.1：`Issues with peer dependencies found` + exit 0）。
 
 **永久兼容/校验门禁规则（v0.18.2 / issue #7 固化）**：
 1. 每次把 `@deepseek-ai/dsh-*` `peerDependencies` 放宽到新的 minor/major 版本线（如 `0.3.x`、`0.4.x`）时，**必须显式追加该版本线自身的预发布下界分支**（如 `|| >=0.3.0-alpha.1 <0.4.0-0`、`|| >=0.4.0-alpha.1 <0.5.0-0`），不能只靠上界 `<0.4.0-0` / `<0.5.0-0`；随宿主核心依赖变动的 `@deepseek-ai/cordis` / `@deepseek-ai/schemastery` 同样补预发布分支。
@@ -319,7 +319,11 @@ src/
 | 活体闸门与审批桥接 | 真实 `tools/pre-execute` 与 `approval/request` 事件，读回 `decisions.jsonl` | `rm -rf` 命中 deletion guard 写 `pre-execute-deny`；`ls /tmp` 命中 allow glob 写 `pre-execute-allow`；`/tmp` 越区 `write` 提权走 `curated allowPath` + `approval-bridge` → `allowed-once`；无路由未桥接调用 fail-closed 返回 `rejected` |
 | rc.1 相对 alpha.1 的 API 差异 | 比对 7 条 `dsh-*` `.d.ts` 与 manifest | 核心契约未变（`ContentBlockMap` 无 `tool-result`、legacy `effective*` 导出仍缺席、`agent/created` 签名不变）；模块增强目标从 `@deepseek-ai/dsh-llm` 迁到 `@deepseek-ai/dsh-llm/types`，`cordis` / `schemastery` 升到 `~4.3.0` / `~3.21.0`；typecheck 与全部门禁仍绿 |
 
-**仍未覆盖的边界**：隔离 `0.4.0-rc.1` web 宿主未配置独立模型路由凭据，真实模型回合与分类器真实大模型裁决未跑；`systemPrompt` 活体渲染由 `test:pathtrust` 的宿主 mock 覆盖，未在无凭据的活体回合中读回；`0.3.0-rc.1` 的分类器真实大模型回合同样未重跑。
+**`0.4.0-rc.2`（dist-tag `next`）隔离复核（2026-12-29）**：宿主核心依赖与 `0.4.0-rc.1` 一致（`@deepseek-ai/cordis ~4.3.0`、`@deepseek-ai/schemastery ~3.21.0`），**无新增破坏、源码零改动**。`node .github/scripts/dsh-alpha-canary.mjs detect --tag next` → `version=0.4.0-rc.2`；`peer --version 0.4.0-rc.2` 双模式全 true；对 `0.4.0-rc.2` 与基线 `0.3.0-rc.5` 分别 `install`（normal 无 ERESOLVE，cordis 4.3.0 / schemastery 3.21.0 / cosmokit 1.11.0 与 4.2.1 / 3.20.1 / 1.10.1）+ `verify`（9/9 PASS，含 `isolated-host-load`），并在 rc.2 沙箱另跑 `test:compose` PASS（`test:v4` / `test:intent` 在隔离 home 无历史日志，SKIP 给指引）。隔离真机 `0.4.0-rc.2` web 宿主（离线模板新建 profile、独立端口，未触碰在用实例）：`--dump-config` 注入 `@log.li/dsh-automode` 行与预设、无 `incompatible-version`；HTTP 303 与 `decisions.jsonl` boot 记录；活体 `/auto` 返回 `Auto mode enabled.`，投影 `{preset:"auto-mode",sandbox:"workspace-write",approval:"ask",seeded:false}` 与 `permissionPresets.current` 一致；`rm -rf` 命中 deletionGuard、`ls /tmp` 命中 allow glob、`/tmp` 越区 `write` 提权走 `curated allowPath` → `approval-bridge` → `allowed-once`、无桥接对照 `rejected`。README 中英兼容性表同步补上 `0.4.0-rc.2`。
+
+**`0.4.0-rc.2` 真实模型回合与完整 E2E（2026-12-29，v0.19.0 稳定发版前）**：经 owner 授权，临时复用现有账户路由（仅进程环境变量注入，不落盘、不打印，测试后停止宿主进程并清空变量）。`npm run test:e2e` 13 例 × 3 次全绿（脚本新增可选 `E2E_SESSION_HEADER` env，仅在设置时透传所需网关头）；隔离 web 宿主真实浏览器回合覆盖普通命令、模型触发 `rm -rf` 命中 `deletionGuard` 硬拒、模型触发白名单路径 `write` 提权走 `curated allowPath` → `approval-bridge` → `allowed-once` 且文件真实写出；权限选择器中英 UI 与 ⚡ 图标均在无 console/pageerror 下读回。全部 12 条仓库门禁 + canary 9/9 + 0.3.x 基线均 PASS，零 SKIP。
+
+**仍未覆盖的边界**：`0.4.0-rc.1` 与 `0.3.0-rc.1` 的真实模型回合未重跑；`systemPrompt` 活体渲染由 `test:pathtrust` 的宿主 mock 覆盖，未在真实模型回合中逐字读回。0.4.0-rc.2 稳定发版由 owner 合并并打 `v0.19.0` tag（release.yml 稳定分支发布至 `latest`）。
 
 **`icon` 补丁在 `0.2.x` / `0.3.x` 上的现状（2026-10-17 逐字节核对；2026-11-25 在 `0.2.2-rc.5` 复核；2026-12-14 在 `0.3.0-rc.1` 复核）**：**宿主与客户端两个半边都仍需补丁**。`0.2.1-rc.2` 的 `dsh-permission-presets` 原生产物里既没有 `icon: z.string()`，也没有 `optionOf()` 的 `icon` 透传；客户端产物仍写死内置 glyph。`0.2.2-rc.5` 的宿主半边形状不变（锚点仍命中），**客户端 `lib/client.js` 改为 minify 产物**；`0.3.0-rc.1` 在 minify 形态基础上为 `permissionGlyph` 新增 `surface` 参数（`menu` / `trigger`），已补第三套锚点（见「目标实现」第 5 条）。
 
@@ -334,7 +338,7 @@ src/
 - **命名依据**：v4 迁移对非第一方插件名（`auto-mode` 不在其 `RENAMED_PRODUCERS` / `RELEASED_SAME_NAME_PRODUCERS` 表内）的兜底正是 `` `plugin:${plugin}` ``。
 - 唯一副作用：老宿主 trajectory 的来源标签由「Plugin · auto-mode」变为「Plugin:auto-mode」（纯呈现，不影响判定与投递）。
 
-- **`0.4.x` 真机覆盖仍缺真实模型回合**：`0.4.0-rc.1` 隔离 web 宿主已验准入、投影、`/auto`、闸门与审批桥接；真实模型回合需在隔离 home 单独配置凭据后再跑（本插件硬底线禁止读取或复制凭据文件）。发版前由 Logan 拍板合并与 CHANGELOG/版本号。
+- **`0.4.x` 真机覆盖**：`0.4.0-rc.1` / `0.4.0-rc.2` 隔离 web 宿主均已验准入、投影、`/auto`、闸门与审批桥接；`0.4.0-rc.2` 已补真实模型回合与完整 E2E（见上文）。发版由 owner 拍板合并与打 tag。
 - 不升 major 的理由：单次兼容修复对使用者零行为变化；1.0.0 的时机由 dsh 内核 stable 驱动，不由单次兼容修复驱动。
 
 ## 已知问题 / 待办
@@ -714,6 +718,12 @@ scripts/e2e-isolated-home.sh reset                 # 清 sessions + 审计记录
 7. **★ peerDependencies 扩界必过双模式 semver 门禁（v0.18.2 / issue #7）**：每次放宽 `@deepseek-ai/dsh-*` peer 范围到新 minor/major 线时，必须附带该线预发布下界分支（如 `|| >=0.3.0-alpha.1 <0.4.0-0`、`|| >=0.4.0-alpha.1 <0.5.0-0`），并在发布前通过 `npm test`（`smoke.test.mjs` 对全部 7 个 peer + `cordis` / `schemastery` 的默认 `semver.satisfies` + `{ includePrerelease: true }` 双模式断言）。
 
 ## 变更历史
+
+### 未发布草稿（`verify-0-4-0` / `0.4.0-rc.2` 复核）：rc.2 兼容确认、文档同步、待合并发版
+
+- **结论**：`@deepseek-ai/dsh@0.4.0-rc.2`（`next`）与当前版本完全兼容，无新破坏；README 中英兼容性矩阵补上 `0.4.0-rc.2`，保留 emoji 开场钩子。稳定版 `0.19.0` 按 owner 决策发至 `latest`。
+- **验证边界**：canary `detect` / `peer` / `install` / `verify`（9/9）、全部 12 条仓库门禁、0.3.x 基线、真实模型回合与 `test:e2e`（临时 env-only 凭据的已配置 E2E 网关）、真浏览器 UI 交互全绿，零 SKIP。
+- **待办**：跨家族独立 review → 合并 main → 打 `v0.19.0` 发布；未 merge / push / tag / publish。
 
 ### 未发布草稿（`feat/canary-auto-close`）：canary 恢复变绿自动关闭 tracking issue
 

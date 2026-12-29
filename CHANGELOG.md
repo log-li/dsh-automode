@@ -2,6 +2,14 @@
 
 All notable changes to **@log.li/dsh-automode** since the previous release (0.12.0).
 
+## [0.19.0] — 2026-12-29
+
+### Changed
+- **Stable support for `@deepseek-ai/dsh@0.4.0-rc.2` (dist-tag `next`), while keeping `0.3.x` dual compatibility.** Runtime code and peer ranges are unchanged from `0.19.0-rc.1`; both English and Chinese compatibility tables now list `0.4.0-rc.2`. An isolated web host confirmed bundle admission, `/auto`, live permissions projection, deny/allow bands, deletion guard, allowPath approval bridge, browser permission picker, and real model turns with classifier verdicts; baseline `0.3.x` and the `0.4.0-rc.2` sandbox pass all gates.
+
+### Notes
+- Published to npm `latest`. Real-model E2E ran in an isolated home with a temporary environment-only route credential; no credential is bundled.
+
 ## [0.19.0-rc.1] — 2026-12-27
 
 ### Added
@@ -189,6 +197,14 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 # 更新日志（Changelog）
 
 **@log.li/dsh-automode** 自上次发布（0.12.0）以来的全部变更。
+
+## [0.19.0] — 2026-12-29
+
+### 变更
+- **正式支持 `@deepseek-ai/dsh@0.4.0-rc.2`（`next` 标签），同时保持 `0.3.x` 双版本兼容。** 与 `0.19.0-rc.1` 相比，运行时代码与 peer 范围均未变化；中英兼容矩阵已补上 `0.4.0-rc.2`。隔离 web 宿主验了 bundle 准入、`/auto`、活体权限投影、拒绝/放行频带、永久删除守卫、allowPath 审批桥接、浏览器权限选择器，以及带分类器真实裁决的模型回合；基线 `0.3.x` 与 `0.4.0-rc.2` 沙箱全部门禁通过。
+
+### 说明
+- 以 `latest` 标签发布到 npm。真实模型 E2E 在隔离 home 中用临时环境变量注入的路由凭据完成，不随包附带任何凭据。
 
 ## [0.19.0-rc.1] — 2026-12-27
 
