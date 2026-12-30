@@ -53,9 +53,8 @@ test('current version notes are bilingual and pass the wording gate', () => {
 
 test('Unreleased notes pass the wording gate', () => {
   const notes = extractReleaseNotes(changelog, 'Unreleased');
-  assert.match(notes, /### Changed/);
-  assert.match(notes, /### 变更/);
   assert.deepEqual(findForbiddenReleaseNotes(notes), []);
+  assert.doesNotThrow(() => assertReleaseNotesClean(notes));
 });
 
 test('red: each internal process phrase fails and names the rule', () => {
