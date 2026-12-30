@@ -26,7 +26,7 @@
  * both the working-tree and diff scans by relative path.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir, hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
 
@@ -203,12 +203,33 @@ function gitOk(root, args) {
   }
 }
 
+/** Recursive fallback file list for a directory that is not a git work tree. */
+function walkFiles(root, relDir = '') {
+  const out = [];
+  const entries = readdirSync(join(root, relDir), { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    const rel = relDir === '' ? entry.name : `${relDir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...walkFiles(root, rel));
+    else out.push(rel);
+  }
+  return out.sort();
+}
+
 /** File list for the mode: staged only, or every tracked / non-ignored file. */
 export function targetFiles(stagedOnly, root = process.cwd()) {
-  const out = stagedOnly
-    ? git(root, ['diff', '--cached', '--name-only', '--diff-filter=ACMR'])
-    : git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).replace(/\0/g, '\n');
-  return out.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (stagedOnly) {
+    return git(root, ['diff', '--cached', '--name-only', '--diff-filter=ACMR'])
+      .split('\n').map((s) => s.trim()).filter(Boolean);
+  }
+  try {
+    return git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
+      .replace(/\0/g, '\n')
+      .split('\n').map((s) => s.trim()).filter(Boolean);
+  } catch {
+    // Tarball / exported trees have no .git: scan the working tree instead of failing.
+    return walkFiles(root);
+  }
 }
 
 /**

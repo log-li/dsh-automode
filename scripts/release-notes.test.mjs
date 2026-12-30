@@ -130,6 +130,31 @@ test('CLI: red fake CHANGELOG exits 1 and names the hit; real version exits 0', 
   }
 });
 
+test('CLI: --check on a version absent from CHANGELOG exits 1 instead of accepting the fallback pointer', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'release-notes-missing-'));
+  try {
+    const clean = join(dir, 'CHANGELOG.md');
+    writeFileSync(
+      clean,
+      '# Changelog\n\n## [9.9.9] — 2099-01-01\n\n### Changed\n- A real user-facing note.\n',
+    );
+    const green = spawnSync(process.execPath, [SCRIPT, '--file', clean, '--check', '9.9.9'], {
+      encoding: 'utf8',
+    });
+    assert.equal(green.status, 0, green.stderr);
+    assert.match(green.stdout, /release notes ok: 9\.9\.9/);
+
+    const missing = spawnSync(process.execPath, [SCRIPT, '--file', clean, '--check', '9.9.8'], {
+      encoding: 'utf8',
+    });
+    assert.equal(missing.status, 1, missing.stderr);
+    assert.match(missing.stderr, /no release notes section for 9\.9\.8/);
+    assert.doesNotMatch(missing.stdout, /release notes ok/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('release.yml validates release notes before publish; CI and release run privacy + history checkout', () => {
   assert.match(releaseWorkflow, /node scripts\/release-notes\.mjs --check/);
   assert.ok(

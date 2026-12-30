@@ -131,7 +131,7 @@ dsh plugin add @log.li/dsh-automode   # 或从本地 checkout：dsh plugin add .
 
 `0.20.0+` 面向 `@deepseek-ai/dsh@0.4.x`（`latest`）。仍在使用 `0.3.x` 及更早宿主的用户请安装 `@log.li/dsh-automode@0.19.0`。
 
-peer 范围：7 条 `@deepseek-ai/dsh-*` 为 `>=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`；`@deepseek-ai/cordis` 为 `~4.3.0`；`@deepseek-ai/schemastery` 为 `~3.21.0`。
+peer 范围：7 条 `@deepseek-ai/dsh-*` 为 `>=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`；`@deepseek-ai/cordis` 为 `~4.3.0 || >=4.3.1-alpha.1 <4.4.0-0`；`@deepseek-ai/schemastery` 为 `~3.21.0 || >=3.21.1-alpha.1 <3.22.0-0`。
 
 | DSH 版本线 | 隔离验证状态 |
 |---|---|

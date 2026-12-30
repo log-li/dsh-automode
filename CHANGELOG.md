@@ -6,6 +6,9 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 
 ### Changed
 - Minimum host is now `@deepseek-ai/dsh@0.4.x`; `0.3.x` and earlier are no longer supported. Users on older hosts should install `@log.li/dsh-automode@0.19.0`.
+- `@deepseek-ai/cordis` and `@deepseek-ai/schemastery` peer ranges now also accept the `0.4.1-alpha.1` host dependency versions while keeping `0.4.0-rc.2` supported.
+- The optional permission-picker icon patch now also covers the `0.4.1-alpha.1` client bundle shape; `0.4.0-rc.2` behavior is unchanged.
+- Release tooling now fails when `CHANGELOG.md` has no section for the requested version instead of emitting a placeholder note.
 
 ## [0.19.0] — 2026-12-29
 
@@ -204,6 +207,9 @@ All notable changes to **@log.li/dsh-automode** since the previous release (0.12
 
 ### 变更
 - 最低宿主版本提升至 `@deepseek-ai/dsh@0.4.x`，不再支持 `0.3.x` 及更早宿主。仍在使用旧宿主请安装 `@log.li/dsh-automode@0.19.0`。
+- `@deepseek-ai/cordis` 与 `@deepseek-ai/schemastery` 的 peer 范围同步接受 `0.4.1-alpha.1` 宿主依赖版本，同时继续支持 `0.4.0-rc.2`。
+- 可选权限选择器图标补丁同步覆盖 `0.4.1-alpha.1` 的客户端产物形态；`0.4.0-rc.2` 行为不变。
+- 发布工具在 `CHANGELOG.md` 缺少目标版本段时直接报错，不再输出占位文案。
 
 ## [0.19.0] — 2026-12-29
 

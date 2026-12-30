@@ -75,8 +75,8 @@ export function assertReleaseNotesClean(notes) {
   }
 }
 
-/** @returns {string} notes for `version` (both halves), or a pointer if absent. */
-export function extractReleaseNotes(changelog, version) {
+/** Extract both language halves of `version`'s CHANGELOG section (empty when absent). */
+function releaseNotesParts(changelog, version) {
   const ver = String(version).replace(/^v/, '');
   const idx = changelog.indexOf(ZH_MARKER);
   const en = idx === -1 ? changelog : changelog.slice(0, idx);
@@ -87,7 +87,20 @@ export function extractReleaseNotes(changelog, version) {
     const m = block.match(re);
     return m ? m[0].trim() : '';
   };
-  const parts = [grab(en), grab(zh)].filter(Boolean);
+  return { en: grab(en), zh: grab(zh) };
+}
+
+/** Whether `changelog` actually contains a section for `version` (not the fallback pointer). */
+export function hasReleaseNotes(changelog, version) {
+  const { en, zh } = releaseNotesParts(changelog, version);
+  return Boolean(en || zh);
+}
+
+/** @returns {string} notes for `version` (both halves), or a pointer if absent. */
+export function extractReleaseNotes(changelog, version) {
+  const ver = String(version).replace(/^v/, '');
+  const { en, zh } = releaseNotesParts(changelog, version);
+  const parts = [en, zh].filter(Boolean);
   return parts.length > 0 ? parts.join('\n\n---\n\n') : `Release v${ver} (see CHANGELOG.md)`;
 }
 
@@ -124,6 +137,10 @@ if (isMain) {
     version = pkg.version;
   }
   const changelog = readFileSync(file, 'utf8');
+  if (checkOnly && !hasReleaseNotes(changelog, version)) {
+    console.error(`CHANGELOG.md has no release notes section for ${version}`);
+    process.exit(1);
+  }
   const notes = extractReleaseNotes(changelog, version);
   try {
     assertReleaseNotesClean(notes);

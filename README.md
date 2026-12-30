@@ -133,7 +133,7 @@ Every decision is appended to `~/.dsh/auto-mode/decisions.jsonl` (`at`, `event`,
 
 `0.20.0+` targets `@deepseek-ai/dsh@0.4.x` (`latest`). Users on `0.3.x` and earlier should install `@log.li/dsh-automode@0.19.0`.
 
-Peer ranges: 7 `@deepseek-ai/dsh-*` packages `>=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`; `@deepseek-ai/cordis` `~4.3.0`; `@deepseek-ai/schemastery` `~3.21.0`.
+Peer ranges: 7 `@deepseek-ai/dsh-*` packages `>=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`; `@deepseek-ai/cordis` `~4.3.0 || >=4.3.1-alpha.1 <4.4.0-0`; `@deepseek-ai/schemastery` `~3.21.0 || >=3.21.1-alpha.1 <3.22.0-0`.
 
 | DSH line | Isolated verification status |
 |---|---|

@@ -15,13 +15,16 @@
  *     `icon` renders that SVG path inside the design set's shield outline; the
  *     built-in trio keep their hardcoded glyph map as the fallback.
  *
- * Both halves still need this patch on the `0.4.x` line as of `0.4.0-rc.2` (the
- * release this script was last verified against): that release ships the host
- * schema without `icon`, `optionOf()` without the passthrough, and a client
- * bundle with the hardcoded `permissionGlyphs` map keyed by surface (`menu` and
- * `trigger`). A future DSH that ships the host side itself is detected and
- * reported as `natively supported` (see below) instead of being silently
- * credited to this script.
+ * Both halves still need this patch on the `0.4.x` line as of `0.4.1-alpha.1`
+ * (the latest release this script was verified against): the host schema still
+ * lacks `icon` and `optionOf()` still lacks the passthrough. The client bundle
+ * has two known `0.4.x` shapes: `0.4.0-rc.2` uses the hardcoded
+ * `permissionGlyphs` map keyed by surface (`menu` and `trigger`), while
+ * `0.4.1-alpha.1` moved to `resolveModePresentation(modes, option)` fed by the
+ * mode registry; the second edit set injects the declared `icon` as
+ * menu/trigger icon components there. A future DSH that ships the host side
+ * itself is detected and reported as `natively supported` (see below) instead
+ * of being silently credited to this script.
  *
  * No wire change is needed: `permissionPresets.catalog` crosses the typert
  * boundary with a result codec that declares neither `encode` nor `decode`, so
@@ -55,11 +58,11 @@
  *   left byte-identical and reported with the anchor that missed — that is the
  *   moment to check whether DSH grew client-side `icon` support, and to delete
  *   this script if it did.
- * - **Anchors target the `0.4.x` line.** Its client bundle is minified and its
- *   `permissionGlyph(value, surface)` takes a `surface` argument (`menu` /
- *   `trigger`). The anchors are declared as an edit set; a shape not declared
- *   here is reported, never guessed. Earlier DSH lines are skipped with a note
- *   and exit 0.
+ * - **Anchors target the `0.4.x` line.** Two client shapes are declared as edit
+ *   sets: `0.4.0-rc.2`'s minified `permissionGlyph(value, surface)` and
+ *   `0.4.1-alpha.1`'s `resolveModePresentation(modes, option)` mode registry. A
+ *   shape not declared here is reported, never guessed. Earlier DSH lines are
+ *   skipped with a note and exit 0.
  *
  * ## Usage
  *
@@ -287,8 +290,9 @@ function missingAnchors(source, edits) {
  * can never be left behind.
  *
  * A file may ship more than one anchor shape across DSH lines; each edit set is
- * tried in order and the first one whose anchors all match wins. Only the
- * 0.4.x shape is declared today — an unseen shape is reported, never guessed.
+ * tried in order and the first one whose anchors all match wins. The two known
+ * 0.4.x client shapes are declared today — an unseen shape is reported, never
+ * guessed.
  *
  * A marker already present is attributed with `backupProvesIt`, not assumed: see
  * the "host file that already looks patched" note in the header.
@@ -419,10 +423,36 @@ const OPTION_GLYPH_COMPACT_SURFACE =
   'return permissionGlyph(option!=null?option.value:"",surface)}'
 
 /**
+ * The 0.4.1+ client moved from the hardcoded `permissionGlyphs` map to
+ * `resolveModePresentation(modes, option)`, where `icons.menu` / `icons.trigger`
+ * are React component types. A host-declared `icon` string is turned into one
+ * component rendering the shield outline plus that path, and only fills in
+ * `icons` when the registry did not supply its own (built-in presets keep their
+ * registered glyphs).
+ */
+const OPTION_GLYPH_MODE_REGISTRY =
+  `/* ${CLIENT_MARKER} — a host-declared \`icon\` (an SVG path \`d\`) drawn inside the shield outline. */` +
+  'function optionGlyphComponent(icon){' +
+  'return function(){' +
+  'return(0,react_jsx_runtime.jsxs)("svg",{width:"16",height:"16",viewBox:"0 0 16 16",fill:"none",strokeWidth:"1","aria-hidden":true,children:[' +
+  `(0,react_jsx_runtime.jsx)("path",{d:"${SHIELD_OUTLINE}",stroke:"currentColor",strokeLinejoin:"round"}),` +
+  '(0,react_jsx_runtime.jsx)("path",{d:icon,fill:"currentColor",stroke:"none"})' +
+  ']})}}'
+
+const RESOLVE_MODE_PRESENTATION_ORIGINAL =
+  'function resolveModePresentation(modes,option){return{label:displayPresetName(option.name),...option.description===void 0?{}:{description:option.description},...modes.get(option.value)?.(option)}}'
+
+const RESOLVE_MODE_PRESENTATION_PATCHED =
+  'function resolveModePresentation(modes,option){const presentation={label:displayPresetName(option.name),...option.description===void 0?{}:{description:option.description},...modes.get(option.value)?.(option)};' +
+  'if(presentation.icons===void 0&&typeof option.icon==="string"&&option.icon!==""){const Icon=optionGlyphComponent(option.icon);presentation.icons={menu:Icon,trigger:Icon}}' +
+  'return presentation}'
+
+/**
  * Anchor shapes for the client bundle.
  *
- * The 0.4.x client bundle is minified and `permissionGlyph(value, surface)`
- * takes a `surface` parameter (`menu` / `trigger`).
+ * `0.4.0-rc.2` is minified and `permissionGlyph(value, surface)` takes a
+ * `surface` parameter (`menu` / `trigger`); `0.4.1-alpha.1` uses the mode
+ * registry's `resolveModePresentation(modes, option)` instead.
  *
  * Only shapes verified against real bytes on disk belong here. A miss must
  * stay a miss (file left byte-identical) rather than a guess.
@@ -450,6 +480,17 @@ const CLIENT_EDIT_SETS = [
         find: 'permissionGlyph(currentValue,`trigger`)',
         replace: 'optionGlyph(current,`trigger`)',
         expect: 2,
+      },
+    ],
+  },
+  {
+    label: 'minified bundle (0.4.1+ mode registry)',
+    edits: [
+      {
+        name: 'resolveModePresentation() icon injection',
+        find: RESOLVE_MODE_PRESENTATION_ORIGINAL,
+        replace: `${OPTION_GLYPH_MODE_REGISTRY}\n${RESOLVE_MODE_PRESENTATION_PATCHED}`,
+        expect: 1,
       },
     ],
   },

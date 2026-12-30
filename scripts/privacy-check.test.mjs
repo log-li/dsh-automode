@@ -151,6 +151,26 @@ test('green: clean history passes', () => {
   }
 });
 
+test('non-git directory (tarball) scans the working tree instead of crashing', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'automode-privacy-tarball-'));
+  try {
+    writeFileSync(join(dir, 'README.md'), 'clean export\n');
+    const clean = runCheck(dir);
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.match(clean.stdout, /privacy check passed/);
+    assert.match(clean.stdout, /history scan skipped/);
+
+    writeFileSync(join(dir, 'notes.txt'), `key=${SECRET_TOKEN}\n`);
+    const dirty = runCheck(dir);
+    assert.equal(dirty.status, 1, dirty.stderr);
+    assert.match(dirty.stderr, /privacy check failed/);
+    assert.match(dirty.stderr, /API key token/);
+    assert.ok(dirty.stderr.includes('notes.txt'), dirty.stderr);
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('current repository passes (working tree + origin/main..HEAD)', () => {
   const result = runCheck(ROOT);
   assert.equal(result.status, 0, result.stderr);

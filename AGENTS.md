@@ -12,7 +12,7 @@ DSH 生态插件：**自主审批（auto mode）**——确定性频带 + pre-ex
   加入 profile 的 `dsh.profile.bundles` 即生效。**同一入口只能有一条注册路径**——bundle 路径与
   `cordis.patch.yml` 里手写 `insert` 不得同时存在（`duplicate loader entry id` 会启动即崩）。
 - **peer 范围（0.20.0+ 仅面向 `@deepseek-ai/dsh@0.4.x`）**：7 条 `@deepseek-ai/dsh-*` 为 `>=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`；
-  `@deepseek-ai/cordis` 为 `~4.3.0`，`@deepseek-ai/schemastery` 为 `~3.21.0`（与 `0.4.0-rc.2` 的依赖要求一致）。
+  `@deepseek-ai/cordis` 为 `~4.3.0 || >=4.3.1-alpha.1 <4.4.0-0`，`@deepseek-ai/schemastery` 为 `~3.21.0 || >=3.21.1-alpha.1 <3.22.0-0`（同时覆盖 `0.4.0-rc.2` 的 `~4.3.0` / `~3.21.0` 与 `0.4.1-alpha.1` 的 `~4.3.1-alpha.1` / `~3.21.1-alpha.1`）。
   `0.4.0-alpha.1`、`0.4.0-rc.1`、`0.4.0-rc.2` 已在隔离沙箱/真机 web 宿主验证（见 spec §版本支持声明）；
   `0.3.x` 及更早宿主不再支持，用户应安装 `@log.li/dsh-automode@0.19.0`。
   宿主对 bundle 的要求是**拒绝式**：范围不接受运行版本时，DSH 会报 `incompatible-version` 并跳过整个 bundle，
@@ -22,6 +22,7 @@ DSH 生态插件：**自主审批（auto mode）**——确定性频带 + pre-ex
   （如 `|| >=0.4.0-alpha.1 <0.5.0-0`），确保**不带 `{ includePrerelease: true }` 的默认 `semver.satisfies`**
   同样接受该线预发布（仅写 `<0.5.0-0` 时因缺少对应 `0.*.0-*` comparator 会被默认 `node-semver` 拒掉）；
   `0.4.1` 预发布线另显式追加 `|| >=0.4.1-alpha.1 <0.5.0-0`，默认模式也接受 `0.4.1-alpha.1`；
+  随宿主核心依赖变动的 `cordis` / `schemastery` 同样追加 `|| >=4.3.1-alpha.1 <4.4.0-0` / `|| >=3.21.1-alpha.1 <3.22.0-0`；
   更后续的 patch 线预发布（如 `0.4.2-alpha.1`）按默认 `node-semver` 规则仍需宿主 `{ includePrerelease: true }`；
   发布前必须通过 `npm test`（`smoke.test.mjs` peer-range 门禁）双模式核验。
 - **权限事实**：只读会话权限投影 `ctx.sessionProjections.stateOf(session, 'permissions')`（无事件日志回退）；

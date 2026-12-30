@@ -93,6 +93,34 @@ const HOST_NATIVE = HOST_PRISTINE.replace(
 	'...spec.description !== void 0 ? { description: spec.description } : {},\n\t\t\t...spec.icon !== void 0 ? { icon: spec.icon } : {}',
 )
 
+/**
+ * `0.4.1-alpha.1` host shape: same schema/optionOf anchors with an extra
+ * `requiresConfirmation` spread after the description.
+ */
+const HOST_PRISTINE_041 = HOST_PRISTINE.replace(
+	'...spec.description !== void 0 ? { description: spec.description } : {}',
+	'...spec.description !== void 0 ? { description: spec.description } : {},\n\t\t\t...name === "auto" ? { requiresConfirmation: true } : {}',
+)
+if (!HOST_PRISTINE_041.includes('requiresConfirmation') || HOST_PRISTINE_041.includes('icon')) {
+	throw new Error('HOST_PRISTINE_041 fixture did not take its edit — update the fixture')
+}
+
+/** Exact `resolveModePresentation` bytes from `dsh-client-ui-permission-presets@0.4.1-alpha.1`. */
+const RESOLVE_MODE_ANCHOR =
+	'function resolveModePresentation(modes,option){return{label:displayPresetName(option.name),...option.description===void 0?{}:{description:option.description},...modes.get(option.value)?.(option)}}'
+
+/**
+ * Minimal stand-in for `dsh-client-ui-permission-presets/lib/client.js` on
+ * `0.4.1-alpha.1`: the mode registry resolves icons through
+ * `resolveModePresentation(modes, option)` instead of `permissionGlyph`.
+ */
+const CLIENT_PRISTINE_041 =
+	'window.__ModuleLoader__.load({id:`@deepseek-ai/dsh-client-ui-permission-presets`,factory:require=>{' +
+	'let react_jsx_runtime=require("react/jsx-runtime");' +
+	'function displayPresetName(name){return name}' +
+	RESOLVE_MODE_ANCHOR +
+	'return{resolveModePresentation}}});\n'
+
 // A fixture that failed to take its edits would silently turn the native cases
 // into ordinary "patched" cases, so fail loudly instead.
 if (!HOST_NATIVE.includes(HOST_MARKER_TEXT) || !HOST_NATIVE.includes('icon: z.string()')) {
@@ -301,6 +329,101 @@ const lineFor = (out, pkg) =>
 			!existsSync(`${clientPath(brokenHome)}${BACKUP_SUFFIX}`) &&
 			missed.out.includes('ANCHORS NOT FOUND') &&
 			missed.out.includes('minified bundle (0.4.x)'),
+		`exit=${missed.code}`,
+	)
+}
+
+// ---------------------------------------------------------------------------
+// 1c. Mode-registry minified client bundle (0.4.1-alpha.1): permissionGlyph is
+//     gone; resolveModePresentation(modes, option) supplies menu/trigger icon
+//     components from a host-declared `icon` when the registry has none.
+// ---------------------------------------------------------------------------
+{
+	const home = makeHome(tree(HOST_PRISTINE_041, CLIENT_PRISTINE_041, '0.4.1-alpha.1'))
+	const { code, out } = run(home)
+	const host = readFileSync(hostPath(home), 'utf8')
+	const client = readFileSync(clientPath(home), 'utf8')
+	record(
+		'mode-registry client (0.4.1-alpha.1): host + client patched on the new anchor shape',
+		code === 0 &&
+			/patched/.test(lineFor(out, HOST_PKG)) &&
+			/patched/.test(lineFor(out, CLIENT_PKG)) &&
+			out.includes('anchor shape: minified bundle (0.4.1+ mode registry)') &&
+			host.includes('icon: z.string()') &&
+			host.includes('...spec.icon !== void 0 ? { icon: spec.icon } : {}') &&
+			host.includes('...name === "auto" ? { requiresConfirmation: true } : {}') &&
+			client.includes('dsh-automode: icon patch') &&
+			client.includes('function optionGlyphComponent(icon){') &&
+			client.includes('presentation.icons={menu:Icon,trigger:Icon}'),
+		`exit=${code}`,
+	)
+	record(
+		'mode-registry client (0.4.1-alpha.1): both patched artifacts parse (node --check)',
+		nodeCheck(hostPath(home)).ok && nodeCheck(clientPath(home)).ok,
+	)
+	{
+		let captured
+		const mockRequire = (id) => {
+			if (id === 'react/jsx-runtime') {
+				return {
+					jsx: (type, props) => ({ type, props }),
+					jsxs: (type, props) => ({ type, props }),
+				}
+			}
+			throw new Error(`unexpected require: ${id}`)
+		}
+		runInNewContext(client, {
+			window: {
+				__ModuleLoader__: {
+					load: ({ factory }) => {
+						captured = factory(mockRequire)
+					},
+				},
+			},
+		})
+		const auto = captured.resolveModePresentation(new Map(), { value: 'auto-mode', name: 'auto-mode', icon: 'M1 1Z' })
+		const menu = auto.icons?.menu()
+		const trigger = auto.icons?.trigger()
+		const noIcon = captured.resolveModePresentation(new Map(), { value: 'auto-mode', name: 'auto-mode' })
+		const registered = captured.resolveModePresentation(
+			new Map([['read-only', () => ({ icons: { menu: 'M', trigger: 'T' } })]]),
+			{ value: 'read-only', name: 'read-only', icon: 'M9 9Z' },
+		)
+		record(
+			'mode-registry client (0.4.1-alpha.1): runtime icon components render, registered icons and icon-less options are preserved',
+			auto.label === 'auto-mode' &&
+				menu?.type === 'svg' &&
+				trigger?.type === 'svg' &&
+				menu?.props?.children?.[1]?.props?.d === 'M1 1Z' &&
+				noIcon.icons === undefined &&
+				registered.icons?.menu === 'M' &&
+				registered.icons?.trigger === 'T',
+		)
+	}
+	const applied = readFileSync(clientPath(home), 'utf8')
+	const second = run(home)
+	record(
+		'mode-registry client (0.4.1-alpha.1): rerun reports "already patched" and rewrites nothing',
+		second.code === 0 &&
+			/already patched/.test(lineFor(second.out, HOST_PKG)) &&
+			/already patched/.test(lineFor(second.out, CLIENT_PKG)) &&
+			readFileSync(clientPath(home), 'utf8') === applied,
+		`exit=${second.code}`,
+	)
+
+	const tampered = CLIENT_PRISTINE_041.replace(
+		RESOLVE_MODE_ANCHOR,
+		'function resolveModePresentation(modes,option){return{label:"x"}}',
+	)
+	const brokenHome = makeHome(tree(HOST_PRISTINE_041, tampered, '0.4.1-alpha.1'))
+	const missed = run(brokenHome)
+	record(
+		'mode-registry client (0.4.1-alpha.1), tampered anchor: reported as a miss, byte-identical, exit 1',
+		missed.code === 1 &&
+			readFileSync(clientPath(brokenHome), 'utf8') === tampered &&
+			!existsSync(`${clientPath(brokenHome)}${BACKUP_SUFFIX}`) &&
+			missed.out.includes('ANCHORS NOT FOUND') &&
+			missed.out.includes('resolveModePresentation() icon injection'),
 		`exit=${missed.code}`,
 	)
 }

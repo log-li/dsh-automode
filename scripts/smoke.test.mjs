@@ -1710,13 +1710,13 @@ test('every @deepseek-ai/dsh-* peer is narrowed to the 0.4.x line and satisfies 
   }
 });
 
-test('cordis and schemastery peers match the 0.4.0-rc.2 host dependency requirements', () => {
+test('cordis and schemastery peers match the 0.4.0-rc.2 and 0.4.1-alpha.1 host dependency requirements', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.peerDependencies['@deepseek-ai/cordis'], '~4.3.0');
-  assert.equal(pkg.peerDependencies['@deepseek-ai/schemastery'], '~3.21.0');
+  assert.equal(pkg.peerDependencies['@deepseek-ai/cordis'], '~4.3.0 || >=4.3.1-alpha.1 <4.4.0-0');
+  assert.equal(pkg.peerDependencies['@deepseek-ai/schemastery'], '~3.21.0 || >=3.21.1-alpha.1 <3.22.0-0');
   const cases = [
-    ['@deepseek-ai/cordis', ['4.3.0', '4.3.1'], ['4.0.1', '4.2.1', '4.2.2-alpha.3', '4.2.2-rc.1', '4.4.0', '5.0.0-alpha.1'], '4.3.1-alpha.1'],
-    ['@deepseek-ai/schemastery', ['3.21.0', '3.21.1'], ['3.18.0', '3.20.1', '3.20.2-alpha.3', '3.22.0', '4.0.0-alpha.1', '4.0.0'], '3.21.1-alpha.1'],
+    ['@deepseek-ai/cordis', ['4.3.0', '4.3.1', '4.3.1-alpha.1'], ['4.0.1', '4.2.1', '4.2.2-alpha.3', '4.2.2-rc.1', '4.4.0', '4.4.0-alpha.1', '5.0.0-alpha.1'], '4.3.2-alpha.1'],
+    ['@deepseek-ai/schemastery', ['3.21.0', '3.21.1', '3.21.1-alpha.1'], ['3.18.0', '3.20.1', '3.20.2-alpha.3', '3.22.0', '3.22.0-alpha.1', '4.0.0-alpha.1', '4.0.0'], '3.21.2-alpha.1'],
   ];
   for (const [name, accepted, rejected, prereleaseOnly] of cases) {
     const range = pkg.peerDependencies[name];
@@ -1754,6 +1754,8 @@ test('the release SOP keeps the semver prerelease lower-bound rule (AGENTS.md + 
     assert.match(text, /0\.4\.0-alpha\.1/, `${label} must document the 0.4.x prerelease lower-bound branch`);
     assert.match(text, /~4\.3\.0/, `${label} must document the cordis peer range matching the 0.4 host`);
     assert.match(text, /~3\.21\.0/, `${label} must document the schemastery peer range matching the 0.4 host`);
+    assert.match(text, /4\.3\.1-alpha\.1/, `${label} must document the cordis 0.4.1 prerelease branch`);
+    assert.match(text, /3\.21\.1-alpha\.1/, `${label} must document the schemastery 0.4.1 prerelease branch`);
   }
 });
 
