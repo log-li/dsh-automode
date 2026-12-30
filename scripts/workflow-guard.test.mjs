@@ -128,7 +128,7 @@ exit 0
 
 for (const ghViewExit of [0, 1]) {
   const mode = ghViewExit === 0 ? 'edit' : 'create';
-  for (const version of ['0.4.0-rc.1', '0.4.0-alpha.1', '0.4.0-rc.1+build.5', '0.3.0-rc.5']) {
+  for (const version of ['0.4.0-rc.1', '0.4.0-alpha.1', '0.4.0-rc.1+build.5', '0.4.1-alpha.1']) {
     const pub = simulate(publishSh, { version, ghViewExit });
     const npmCall = pub.calls.find((c) => c.startsWith('npm publish'));
     assert.match(npmCall, /--tag next/, `${version}: npm publish must use --tag next`);

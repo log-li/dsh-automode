@@ -49,14 +49,10 @@ const ctx = {
   get() {
     return undefined;
   },
-  // DSH 0.4 reads permission facts from the projection (its legacy event-fold
-  // exports are gone); fold the fixture's event log the same way the host does.
+  // The host reads permission facts from the durable `permissions` projection.
   sessionProjections: {
     stateOf(target, key) {
-      if (key !== 'permissions' || !Array.isArray(target?.events)) return undefined;
-      let preset = null;
-      for (const e of target.events) if (e.type === 'permission/preset') preset = e.data.preset;
-      return { preset, sandbox: null, approval: null };
+      return key === 'permissions' ? target?.permissions : undefined;
     },
   },
 };
@@ -70,9 +66,7 @@ assert.ok(preExecute, 'the gate must register a tools/pre-execute listener');
 const mkAgent = () => ({
   session: {
     id: 'e2e-defaults',
-    get events() {
-      return [{ type: 'permission/preset', data: { preset: 'auto-mode' } }];
-    },
+    permissions: { preset: 'auto-mode', sandbox: null, approval: null },
     append() {},
     header: { cwd: '/workspace' },
     requestHeader: () => ({ config: {} }),

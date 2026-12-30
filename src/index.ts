@@ -16,17 +16,18 @@ import '@deepseek-ai/dsh-commands';
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
-    // Emitted by dsh-permission-presets >= 0.3; safe no-op on 0.1/0.2 hosts.
+    // Emitted by dsh-permission-presets to refresh the live UI catalog.
     'permission-presets/catalog-changed'(): void;
   }
 }
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { Session } from '@deepseek-ai/dsh-session';
+import type {} from '@deepseek-ai/dsh-permission-presets';
 import type { ApprovalOutcome, ApprovalPolicy, ApprovalRequest } from '@deepseek-ai/dsh-user-approval';
 // v0.14.3 (issue #1): the permission SETTERS are probed at runtime, never
-// named-imported — newer hosts (Desktop 2.0.5 series) removed these exports and
-// a named import would crash plugin load at module-instantiation.
+// named-imported — a host that removes these exports must degrade instead of
+// crashing plugin load at module-instantiation.
 import * as userApprovalModule from '@deepseek-ai/dsh-user-approval';
 import * as sandboxPolicyModule from '@deepseek-ai/dsh-sandbox-policy';
 
@@ -592,7 +593,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
     });
   });
 
-  // --- 5. Permission catalog refresh (dsh >= 0.3 live UI on install/enable) ---
+  // --- 5. Permission catalog refresh (live UI on install/enable) ---
   // When HMR mounts or reloads `permissionPresets` with `auto-mode` in its
   // config, notify connected UI clients so `PermissionCatalogDirectory`
   // refreshes without a browser reload. Disabling still requires a UI reload or

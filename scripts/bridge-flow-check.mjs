@@ -39,8 +39,7 @@ const ctx = {
   },
   inject() {},
   get() { return undefined; },
-  // The live 0.4 host reads the permissions projection; 0.4 also removed the
-  // legacy event-fold exports, so the fixture supplies the same fold itself.
+  // The host reads permission facts from the durable `permissions` projection.
   sessionProjections: {
     stateOf(target, key) {
       return key === 'permissions' && target === session
@@ -51,10 +50,8 @@ const ctx = {
 };
 
 // ---- auto-mode session/agent ----
-const events = [{ type: 'permission/preset', data: { preset: 'auto-mode' } }];
 const session = {
   id: 'bridge-flow-test-session',
-  get events() { return events; },
   append() {},
   header: { cwd: '/workspace' },
   requestHeader: () => ({ config: {} }),

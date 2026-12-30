@@ -45,7 +45,7 @@ dsh plugin add @log.li/dsh-automode   # 或从本地 checkout：dsh plugin add .
 
 原生 DSH 两边都不认预设的 `icon`；运行 `node ~/.dsh/profiles/<profile>/node_modules/@log.li/dsh-automode/patches/dsh-permission-preset-icon.mjs`（或从 checkout 跑 [`patches/dsh-permission-preset-icon.mjs`](patches/dsh-permission-preset-icon.mjs)）并重启 `dsh web` 后，闪电才会显示。
 
-**只是外观**，只改 `node_modules`（`npm update @deepseek-ai/dsh` 会冲掉），写入前全量校验锚点并留 `.pre-dsh-automode-icon.bak` 备份；对 `app.asar` 自带运行时的 GUI 无效。覆盖 `0.1.7-rc.2`–`0.3.x`，由 `npm run test:patch` 守卫。
+**只是外观**，只改 `node_modules`（`npm update @deepseek-ai/dsh` 会冲掉），写入前全量校验锚点并留 `.pre-dsh-automode-icon.bak` 备份；对 `app.asar` 自带运行时的 GUI 无效。覆盖 `0.4.x`，由 `npm run test:patch` 守卫。
 
 ## 命令
 
@@ -129,14 +129,15 @@ dsh plugin add @log.li/dsh-automode   # 或从本地 checkout：dsh plugin add .
 
 ## 兼容性与贡献
 
-peer 范围：7 条 `@deepseek-ai/dsh-*` 为 `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`；`@deepseek-ai/cordis` 为 `^4.0.1 || >=4.2.2-alpha.1 <5`；`@deepseek-ai/schemastery` 为 `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`。
+`0.20.0+` 面向 `@deepseek-ai/dsh@0.4.x`（`latest`）。仍在使用 `0.3.x` 及更早宿主的用户请安装 `@log.li/dsh-automode@0.19.0`。
+
+peer 范围：7 条 `@deepseek-ai/dsh-*` 为 `>=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`；`@deepseek-ai/cordis` 为 `~4.3.0 || >=4.3.1-alpha.1 <4.4.0-0`；`@deepseek-ai/schemastery` 为 `~3.21.0 || >=3.21.1-alpha.1 <3.22.0-0`。
 
 | DSH 版本线 | 隔离验证状态 |
 |---|---|
-| `0.3.x` | `0.3.0-rc.1` macOS CLI 与 `0.3.0-rc.2` Windows 桌面版宿主服务/事件核验；未在 Windows 跑完整模型回合。 |
-| `0.4.0-rc.1`、`0.4.0-rc.2` | 隔离 web 宿主验了 bundle 准入、`/auto`、活体投影与闸门/审批桥接（审计读回）。**真实模型回合仍需为隔离 home 配置模型路由凭据。** |
+| `0.4.0-rc.1`、`0.4.0-rc.2` | 隔离 web 宿主验了 bundle 准入、`/auto`、活体投影与闸门/审批桥接（审计读回）；`0.4.0-rc.2` 另覆盖真实模型回合 E2E。 |
 
-DSH `0.3+` 会拒绝声明范围不接受当前版本的 bundle（`incompatible-version`）。CI：[ci.yml](.github/workflows/ci.yml)（门禁）、[dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml)（每 6 小时巡检 `alpha` / `next`：变红开单、恢复变绿评论并自动关闭、再次变红新建）、[release.yml](.github/workflows/release.yml)（预发布以 `--tag next` 发布）。欢迎在 [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode) 提交 issue 或 PR。
+DSH 会拒绝声明范围不接受当前版本的 bundle（`incompatible-version`）。CI：[ci.yml](.github/workflows/ci.yml)（门禁）、[dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml)（每 6 小时巡检 `alpha` / `next`：变红开单、恢复变绿评论并自动关闭、再次变红新建）、[release.yml](.github/workflows/release.yml)（预发布以 `--tag next` 发布）。欢迎在 [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode) 提交 issue 或 PR。
 
 ## 许可证
 

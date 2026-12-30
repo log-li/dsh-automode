@@ -45,7 +45,7 @@ The permission picker (bottom-left of the chat box) shows **Auto mode** alongsid
 
 Stock DSH ignores a preset's `icon`; the bolt renders after running `node ~/.dsh/profiles/<profile>/node_modules/@log.li/dsh-automode/patches/dsh-permission-preset-icon.mjs` (or [`patches/dsh-permission-preset-icon.mjs`](patches/dsh-permission-preset-icon.mjs) from a checkout) and restarting `dsh web`.
 
-**Cosmetic only**, edits `node_modules` (`npm update @deepseek-ai/dsh` wipes it), checks all anchors before writing and keeps `.pre-dsh-automode-icon.bak` backups; does not reach `app.asar` GUI runtimes. Covers `0.1.7-rc.2`–`0.3.x`; `npm run test:patch` guards it.
+**Cosmetic only**, edits `node_modules` (`npm update @deepseek-ai/dsh` wipes it), checks all anchors before writing and keeps `.pre-dsh-automode-icon.bak` backups; does not reach `app.asar` GUI runtimes. Covers `0.4.x`; `npm run test:patch` guards it.
 
 ## Commands
 
@@ -131,14 +131,15 @@ Every decision is appended to `~/.dsh/auto-mode/decisions.jsonl` (`at`, `event`,
 
 ## Compatibility & contributions
 
-Peer ranges: 7 `@deepseek-ai/dsh-*` packages `>=0.1.0-rc.6 <0.4.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`; `@deepseek-ai/cordis` `^4.0.1 || >=4.2.2-alpha.1 <5`; `@deepseek-ai/schemastery` `>=3.18.0 <4 || >=3.20.2-alpha.1 <4`.
+`0.20.0+` targets `@deepseek-ai/dsh@0.4.x` (`latest`). Users on `0.3.x` and earlier should install `@log.li/dsh-automode@0.19.0`.
+
+Peer ranges: 7 `@deepseek-ai/dsh-*` packages `>=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`; `@deepseek-ai/cordis` `~4.3.0 || >=4.3.1-alpha.1 <4.4.0-0`; `@deepseek-ai/schemastery` `~3.21.0 || >=3.21.1-alpha.1 <3.22.0-0`.
 
 | DSH line | Isolated verification status |
 |---|---|
-| `0.3.x` | `0.3.0-rc.1` macOS CLI and `0.3.0-rc.2` Windows desktop host service/event inspection; no full Windows model turn. |
-| `0.4.0-rc.1`, `0.4.0-rc.2` | Isolated web host: bundle admission, `/auto`, live projection, gate/approval bridge via audit readback. **A real model turn still needs a route credential in the isolated home.** |
+| `0.4.0-rc.1`, `0.4.0-rc.2` | Isolated web host: bundle admission, `/auto`, live projection, gate/approval bridge via audit readback; `0.4.0-rc.2` also covers the real-model-turn E2E. |
 
-DSH `0.3+` rejects a bundle whose declared range excludes the running version (`incompatible-version`). CI: [ci.yml](.github/workflows/ci.yml) (gates), [dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml) (probes `alpha` / `next` every 6 hours; a failure opens one tracking issue, green recovery comments and auto-closes it, a later regression opens a new one), [release.yml](.github/workflows/release.yml) (prereleases under `--tag next`). Bug reports and PRs: [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode).
+DSH rejects a bundle whose declared range excludes the running version (`incompatible-version`). CI: [ci.yml](.github/workflows/ci.yml) (gates), [dsh-alpha-canary.yml](.github/workflows/dsh-alpha-canary.yml) (probes `alpha` / `next` every 6 hours; a failure opens one tracking issue, green recovery comments and auto-closes it, a later regression opens a new one), [release.yml](.github/workflows/release.yml) (prereleases under `--tag next`). Bug reports and PRs: [github.com/log-li/dsh-automode](https://github.com/log-li/dsh-automode).
 
 ## License
 

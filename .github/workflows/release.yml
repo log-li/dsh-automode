@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -48,6 +49,14 @@ jobs:
                   exit 1
                 fi ;;
           esac
+
+      - name: Validate release notes (no internal process wording)
+        run: |
+          VER="$(node -p 'require("./package.json").version')"
+          node scripts/release-notes.mjs --check "$VER"
+
+      - name: Privacy check (tracked tree + unpushed history)
+        run: npm run check:privacy
 
       - name: Publish to npm (trusted publishing / OIDC; provenance signs the tarball)
         # ⚠ 这里**不能**设 `NODE_AUTH_TOKEN`（哪怕是 `${{ secrets.NPM_TOKEN }}`）：

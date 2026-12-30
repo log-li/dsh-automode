@@ -15,13 +15,16 @@
  *     `icon` renders that SVG path inside the design set's shield outline; the
  *     built-in trio keep their hardcoded glyph map as the fallback.
  *
- * Both halves still need this patch on the `0.3.x` line as of `0.3.0-rc.1` (the
- * release this script was last verified against): that release ships the host
- * schema without `icon`, `optionOf()` without the passthrough, and a client
- * bundle with the hardcoded `permissionGlyphs` map (now keyed by surface:
- * `menu` and `trigger`). A future DSH that ships the host side itself is
- * detected and reported as `natively supported` (see below) instead of being
- * silently credited to this script.
+ * Both halves still need this patch on the `0.4.x` line as of `0.4.1-alpha.1`
+ * (the latest release this script was verified against): the host schema still
+ * lacks `icon` and `optionOf()` still lacks the passthrough. The client bundle
+ * has two known `0.4.x` shapes: `0.4.0-rc.2` uses the hardcoded
+ * `permissionGlyphs` map keyed by surface (`menu` and `trigger`), while
+ * `0.4.1-alpha.1` moved to `resolveModePresentation(modes, option)` fed by the
+ * mode registry; the second edit set injects the declared `icon` as
+ * menu/trigger icon components there. A future DSH that ships the host side
+ * itself is detected and reported as `natively supported` (see below) instead
+ * of being silently credited to this script.
  *
  * No wire change is needed: `permissionPresets.catalog` crosses the typert
  * boundary with a result codec that declares neither `encode` nor `decode`, so
@@ -55,14 +58,11 @@
  *   left byte-identical and reported with the anchor that missed — that is the
  *   moment to check whether DSH grew client-side `icon` support, and to delete
  *   this script if it did.
- * - **Anchors are matched against the 0.1.7-rc.2 line and later, across three
- *   bundle shapes.** Through `0.2.1-rc.2` the client bundle is readable source;
- *   from `0.2.2-rc.5` it is minified; from `0.3.0-rc.1` `permissionGlyph` takes
- *   a second `surface` argument (`menu` / `trigger`). All shapes are declared as
- *   edit sets and the first one whose anchors all match wins (the report names
- *   the shape used). Earlier 0.1.x lines are skipped with a note (their picker
- *   lives in a different package, so the anchors can never match) and exit 0. A
- *   shape not declared here is still reported, never guessed.
+ * - **Anchors target the `0.4.x` line.** Two client shapes are declared as edit
+ *   sets: `0.4.0-rc.2`'s minified `permissionGlyph(value, surface)` and
+ *   `0.4.1-alpha.1`'s `resolveModePresentation(modes, option)` mode registry. A
+ *   shape not declared here is reported, never guessed. Earlier DSH lines are
+ *   skipped with a note and exit 0.
  *
  * ## Usage
  *
@@ -229,20 +229,19 @@ function versionOf(file) {
 }
 
 /**
- * Compare an installed version with the 0.1.7 line these anchors were written
+ * Compare an installed version with the 0.4.x line these anchors were written
  * against.
  *
- * `-1` = an older generation (its picker lives in a different package and its
- * schema has different indentation, so the anchors can never match — skipping it
- * quietly keeps `apply-dsh-patches.sh` output honest); `0` or `1` = the targeted
- * line or anything newer (0.2.x included), where the anchors, the `native`
- * detection or a loud miss decide what happens.
+ * `-1` = an older generation (its bundle shape differs, so the anchors can
+ * never match — skipping it quietly keeps `apply-dsh-patches.sh` output honest);
+ * `0` or `1` = the targeted line or anything newer, where the anchors, the
+ * `native` detection or a loud miss decide what happens.
  */
 function lineOf(version) {
   const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version)
   if (m === null) return 1
   const asNumber = (major, minor, patch) => Number(major) * 1e6 + Number(minor) * 1e3 + Number(patch)
-  return Math.sign(asNumber(m[1], m[2], m[3]) - asNumber(0, 1, 7))
+  return Math.sign(asNumber(m[1], m[2], m[3]) - asNumber(0, 4, 0))
 }
 
 /** Count non-overlapping occurrences of `needle`. */
@@ -290,11 +289,10 @@ function missingAnchors(source, edits) {
  * the file is reported and left byte-identical, so a partially patched bundle
  * can never be left behind.
  *
- * A file may ship **more than one anchor shape** across DSH lines (the client
- * bundle was readable source through `0.2.1-rc.2` and minified from
- * `0.2.2-rc.5`). Each edit set is tried in order and the first one whose anchors
- * all match wins, so one script keeps covering both lines instead of guessing a
- * new shape it has not seen.
+ * A file may ship more than one anchor shape across DSH lines; each edit set is
+ * tried in order and the first one whose anchors all match wins. The two known
+ * 0.4.x client shapes are declared today — an unseen shape is reported, never
+ * guessed.
  *
  * A marker already present is attributed with `backupProvesIt`, not assumed: see
  * the "host file that already looks patched" note in the header.
@@ -356,7 +354,7 @@ function patchFile(file, editSets, marker, legacy, backupProvesIt) {
   }
   return {
     outcome: DRY ? 'would-patch' : 'patched',
-    detail: editSets.length > 1 ? [`anchor shape: ${matched.label}`] : undefined,
+    detail: [`anchor shape: ${matched.label}`],
   }
 }
 
@@ -408,8 +406,8 @@ const SHIELD_OUTLINE =
 const CLIENT_MARKER = 'dsh-automode: icon patch'
 
 /**
- * The helper for `0.3.0-rc.1+`, where `permissionGlyph(value, surface)` takes a
- * surface (`menu` or `trigger`). A host-declared `icon` renders the same
+ * The helper for the 0.4.x client, where `permissionGlyph(value, surface)` takes
+ * a surface (`menu` or `trigger`). A host-declared `icon` renders the same
  * shield+path SVG for either surface; built-in presets delegate `(value, surface)`
  * so their menu and trigger sizes keep matching stock DSH.
  */
@@ -425,60 +423,43 @@ const OPTION_GLYPH_COMPACT_SURFACE =
   'return permissionGlyph(option!=null?option.value:"",surface)}'
 
 /**
- * The helper as a single compact statement — the shape the minified `0.2.2-rc.5`
- * client bundle is written in. Same behaviour, same public names; only the
- * layout follows the file it lands in.
+ * The 0.4.1+ client moved from the hardcoded `permissionGlyphs` map to
+ * `resolveModePresentation(modes, option)`, where `icons.menu` / `icons.trigger`
+ * are React component types. A host-declared `icon` string is turned into one
+ * component rendering the shield outline plus that path, and only fills in
+ * `icons` when the registry did not supply its own (built-in presets keep their
+ * registered glyphs).
  */
-const OPTION_GLYPH_COMPACT =
+const OPTION_GLYPH_MODE_REGISTRY =
   `/* ${CLIENT_MARKER} — a host-declared \`icon\` (an SVG path \`d\`) drawn inside the shield outline. */` +
-  'function optionGlyph(option){' +
-  'const icon=option!=null?option.icon:void 0;' +
-  'if(typeof icon==="string"&&icon!==""){' +
+  'function optionGlyphComponent(icon){' +
+  'return function(){' +
   'return(0,react_jsx_runtime.jsxs)("svg",{width:"16",height:"16",viewBox:"0 0 16 16",fill:"none",strokeWidth:"1","aria-hidden":true,children:[' +
   `(0,react_jsx_runtime.jsx)("path",{d:"${SHIELD_OUTLINE}",stroke:"currentColor",strokeLinejoin:"round"}),` +
   '(0,react_jsx_runtime.jsx)("path",{d:icon,fill:"currentColor",stroke:"none"})' +
-  ']})}' +
-  'return permissionGlyph(option!=null?option.value:"")}'
+  ']})}}'
 
-const OPTION_GLYPH = [
-  '',
-  `\t\t/* ${CLIENT_MARKER} — a host-declared \`icon\` (an SVG path \`d\`) drawn inside the shield outline. */`,
-  '\t\tfunction optionGlyph(option) {',
-  '\t\t\tconst icon = option != null ? option.icon : void 0;',
-  '\t\t\tif (typeof icon === "string" && icon !== "") {',
-  '\t\t\t\treturn (0, react_jsx_runtime.jsxs)("svg", {',
-  '\t\t\t\t\twidth: "16",',
-  '\t\t\t\t\theight: "16",',
-  '\t\t\t\t\tviewBox: "0 0 16 16",',
-  '\t\t\t\t\tfill: "none",',
-  '\t\t\t\t\tstrokeWidth: "1",',
-  '\t\t\t\t\t"aria-hidden": true,',
-  '\t\t\t\t\tchildren: [',
-  `\t\t\t\t\t\t(0, react_jsx_runtime.jsx)("path", { d: "${SHIELD_OUTLINE}", stroke: "currentColor", strokeLinejoin: "round" }),`,
-  '\t\t\t\t\t\t(0, react_jsx_runtime.jsx)("path", { d: icon, fill: "currentColor", stroke: "none" })',
-  '\t\t\t\t\t]',
-  '\t\t\t\t});',
-  '\t\t\t}',
-  '\t\t\treturn permissionGlyph(option != null ? option.value : "");',
-  '\t\t}',
-].join('\n')
+const RESOLVE_MODE_PRESENTATION_ORIGINAL =
+  'function resolveModePresentation(modes,option){return{label:displayPresetName(option.name),...option.description===void 0?{}:{description:option.description},...modes.get(option.value)?.(option)}}'
+
+const RESOLVE_MODE_PRESENTATION_PATCHED =
+  'function resolveModePresentation(modes,option){const presentation={label:displayPresetName(option.name),...option.description===void 0?{}:{description:option.description},...modes.get(option.value)?.(option)};' +
+  'if(presentation.icons===void 0&&typeof option.icon==="string"&&option.icon!==""){const Icon=optionGlyphComponent(option.icon);presentation.icons={menu:Icon,trigger:Icon}}' +
+  'return presentation}'
 
 /**
- * Anchor shapes for the client bundle, most recently observed first.
+ * Anchor shapes for the client bundle.
  *
- * - `0.3.0-rc.1` keeps the minified layout and adds a `surface` parameter
- *   (`menu` / `trigger`) to `permissionGlyph(value, surface)`.
- * - `0.2.2-rc.5` minifies `lib/client.js` (no spaces, no newlines inside the
- *   picker functions), so the readable-source anchors from `0.1.7-rc.2` through
- *   `0.2.1-rc.2` stopped matching. All shapes are kept so one script still
- *   covers every line it claims to support; the shape that matches is reported
- *   so a log shows which one a machine is on.
- * - Only shapes verified against real bytes on disk belong here. A miss must
- *   stay a miss (file left byte-identical) rather than a guess.
+ * `0.4.0-rc.2` is minified and `permissionGlyph(value, surface)` takes a
+ * `surface` parameter (`menu` / `trigger`); `0.4.1-alpha.1` uses the mode
+ * registry's `resolveModePresentation(modes, option)` instead.
+ *
+ * Only shapes verified against real bytes on disk belong here. A miss must
+ * stay a miss (file left byte-identical) rather than a guess.
  */
 const CLIENT_EDIT_SETS = [
   {
-    label: 'minified bundle (0.3.0-rc.1+)',
+    label: 'minified bundle (0.4.x)',
     edits: [
       {
         name: 'optionGlyph() helper',
@@ -503,55 +484,20 @@ const CLIENT_EDIT_SETS = [
     ],
   },
   {
-    label: 'minified bundle (0.2.2-rc.5+)',
+    label: 'minified bundle (0.4.1+ mode registry)',
     edits: [
       {
-        name: 'optionGlyph() helper',
-        find: 'function permissionGlyph(value){return permissionGlyphs.get(value)}',
-        replace: 'function permissionGlyph(value){return permissionGlyphs.get(value)}\n' + OPTION_GLYPH_COMPACT,
+        name: 'resolveModePresentation() icon injection',
+        find: RESOLVE_MODE_PRESENTATION_ORIGINAL,
+        replace: `${OPTION_GLYPH_MODE_REGISTRY}\n${RESOLVE_MODE_PRESENTATION_PATCHED}`,
         expect: 1,
-      },
-      {
-        name: 'dropdown item glyph',
-        find: 'const icon=permissionGlyph(option.value)',
-        replace: 'const icon=optionGlyph(option)',
-        expect: 1,
-      },
-      {
-        name: 'current-value trigger glyph',
-        find: 'permissionGlyph(currentValue)',
-        replace: 'optionGlyph(current)',
-        expect: 2,
-      },
-    ],
-  },
-  {
-    label: 'source-shaped bundle (0.1.7-rc.2 – 0.2.1)',
-    edits: [
-      {
-        name: 'optionGlyph() helper',
-        find: '\t\tfunction permissionGlyph(value) {\n\t\t\treturn permissionGlyphs.get(value);\n\t\t}\n',
-        replace: '\t\tfunction permissionGlyph(value) {\n\t\t\treturn permissionGlyphs.get(value);\n\t\t}\n' + OPTION_GLYPH + '\n',
-        expect: 1,
-      },
-      {
-        name: 'dropdown item glyph',
-        find: 'const icon = permissionGlyph(option.value);',
-        replace: 'const icon = optionGlyph(option);',
-        expect: 1,
-      },
-      {
-        name: 'current-value trigger glyph',
-        find: 'permissionGlyph(currentValue)',
-        replace: 'optionGlyph(current)',
-        expect: 2,
       },
     ],
   },
 ]
 
-/** The host artifact is one shape on every supported line. */
-const HOST_EDIT_SETS = [{ label: 'host artifact (0.1.7-rc.2+)', edits: HOST_EDITS }]
+/** The host artifact is one shape on the supported line. */
+const HOST_EDIT_SETS = [{ label: 'host artifact (0.4.x)', edits: HOST_EDITS }]
 
 const CLIENT_LEGACY = {
   patterns: ['shieldOutline', 'function optionGlyph('],
@@ -620,7 +566,7 @@ function main() {
   }
   if (found === 0) {
     if (older > 0) {
-      console.log('\nNothing to do — only older DSH lines are installed (these anchors target 0.1.7-rc.2 and later).')
+      console.log('\nNothing to do — only older DSH lines are installed (these anchors target 0.4.x).')
       return 0
     }
     console.log('\nNothing to patch: neither @deepseek-ai package was installed for any profile.')

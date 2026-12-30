@@ -19,13 +19,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'npm'
 
-      # Uses package-lock.json (devDependencies + locked @deepseek-ai/* 0.1.0-rc.8
+      # Uses package-lock.json (devDependencies + locked @deepseek-ai/* 0.4.0-rc.2
       # packages on the public npm registry). Host-dependent opt-in checks
       # (test:compose, test:v4, test:intent, test:e2e) require a local DSH
       # runtime / real session logs / live LLM route and remain local-only.
